@@ -124,12 +124,19 @@ function collectNavigationRoutes(value, parentKey = "") {
 }
 collectNavigationRoutes(docsConfig.navigation);
 
-const configuredRedirects = new Map(
-  (docsConfig.redirects ?? []).map(({ source, destination }) => [
-    normalizeRoute(source),
+const configuredRedirects = new Map();
+const duplicateRedirectSources = new Set();
+for (const { source, destination } of docsConfig.redirects ?? []) {
+  const normalizedSource = normalizeRoute(source);
+  if (configuredRedirects.has(normalizedSource)) {
+    duplicateRedirectSources.add(normalizedSource);
+    continue;
+  }
+  configuredRedirects.set(
+    normalizedSource,
     normalizeRoute(destination.replace(/[?#].*$/, "")),
-  ]),
-);
+  );
+}
 const redirects = new Map([...configuredRedirects, ...internalPageAliases]);
 
 function followRedirect(route) {
@@ -191,6 +198,12 @@ for (const [sourceRoute, { body }] of documents) {
 }
 
 const errors = [];
+if (duplicateRedirectSources.size > 0) {
+  errors.push(
+    "Duplicate redirect sources after normalization:\n" +
+      [...duplicateRedirectSources].sort().map((route) => `  - ${route}`).join("\n"),
+  );
+}
 const conflictingRedirectSources = [...internalPageAliases.keys()].filter((route) =>
   configuredRedirects.has(route),
 );
