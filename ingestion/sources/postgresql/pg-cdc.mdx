@@ -50,6 +50,14 @@ WITH (
 FROM <shared_source_name> TABLE <upstream_table_name>;
 ```
 
+If an upstream schema or table name contains a period (`.`), enclose that identifier in double quotes inside the single-quoted `TABLE` value. For example, use `TABLE 'public."a.b"'` for a table named `a.b` in the `public` schema, or `TABLE '"s.x".t'` for a table named `t` in the `s.x` schema.
+
+<Warning>
+A shared source cannot distinguish upstream tables whose identifier parts produce the same period-separated name. For example, do not use the same source to ingest both `TABLE '"public.a".b'` and `TABLE 'public."a.b"'`; each RisingWave table would receive changes from both upstream tables.
+</Warning>
+
+PostgreSQL CDC tables created with a quoted name containing a period before this support was introduced must be recreated after upgrading. Earlier versions accepted the table definition but did not deliver its streaming changes.
+
 ### Basic connection example
 
 ```sql
@@ -87,11 +95,10 @@ These parameters are used in the `WITH` clause of a `CREATE SOURCE` statement.
 | `slot.name`                | The name of the PostgreSQL replication slot to use. If not specified, a unique name is generated. Each source needs a unique slot. Valid characters: lowercase letters, numbers, underscore. Max length: 63.              | No       |
 | `publication.name`         | The name of the PostgreSQL publication to use. Defaults to `'rw_publication'`.                                                                                                                                              | No       |
 | `publication.create.enable`| Whether to automatically create the publication if it doesn't exist. Defaults to `true`.                                                                                                                                    | No       |
-| `auto.schema.change`       | Set to `true` to enable automatic replication of DDL changes from Postgres. Defaults to `false`.                                                                                                                             | No       |
+| `auto.schema.change`       | Set to `true` to enable automatic replication of DDL changes from Postgres. Defaults to `false`. The value must be a plaintext Boolean; you cannot provide it as a secret.                                                   | No       |
 | `ssl.mode`                 | SSL/TLS encryption mode. Accepted values: `disabled`, `preferred`, `required`, `verify-ca`, `verify-full`. Defaults to `disabled`.                                                                                          | No       |
 | `ssl.root.cert`            | The PEM-encoded root certificate for `verify-ca` or `verify-full` mode. Use a [secret](/operate/manage-secrets).                                                                                                             | No       |
 | `postgres.is.aws.rds`      | Set to `true` to specify that the upstream database is AWS RDS. This enhances RDS detection and supports scenarios that use a custom DNS endpoint. The default value is `false`.                                            | No       |
-| `transactional`            | Ensures that changes from a single upstream transaction are processed atomically. Defaults to `true` for shared sources.                                                                                                      | No       |
 
 <Note>
 For PostgreSQL CDC sources, RisingWave manages the publication and replication slot automatically. By default, RisingWave will create the publication and slot if they don't exist (`publication.create.enable = 'true'`). If you want to use an existing publication, set `publication.create.enable = 'false'`. This is useful when the RisingWave database user doesn't have `CREATE PUBLICATION` permissions.
@@ -306,7 +313,8 @@ The connector uses a nullable text representation for composite columns. With Po
 | JSON, JSONB                                          | JSONB                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | XML                                                  | CHARACTER VARYING                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | UUID                                                 | CHARACTER VARYING                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
-| POINT                                                | STRUCT (with form `<x REAL, y REAL>`)                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| POINT                                                | STRUCT (with form `<x DOUBLE PRECISION, y DOUBLE PRECISION>`)                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| POINT[]                                              | No support                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 | LTREE                                                | No support                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 | CITEXT                                               | CHARACTER VARYING\*                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | INET                                                 | CHARACTER VARYING\*                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
@@ -481,6 +489,11 @@ Instead of defining columns individually, you can use `*` when creating a table 
 ```sql
 CREATE TABLE <table_name> (*) FROM <source_name> TABLE '<schema_name>.<table_name>';
 ```
+
+If the upstream PostgreSQL primary key uses an `INCLUDE` clause, RisingWave maps
+only the constrained key columns to the RisingWave primary key. The included
+payload columns are ingested as regular columns.
+
 ### Auto schema change
 
 <Tip>
@@ -493,7 +506,7 @@ RisingWave supports auto schema changes in Postgres CDC. It ensures that your Ri
 
 Currently, RisingWave supports the `ALTER TABLE` command with the following operations, and we plan to add support for additional DDL operations in future releases.
 
-* `ADD COLUMN [DEFAULT expr]`: Allows you to add a new column to an existing table. Only constant value expressions are supported for the default value.
+* `ADD COLUMN [DEFAULT expr]`: Allows you to add a new column to an existing table. Parseable constant defaults are backfilled to existing rows. If RisingWave cannot parse the upstream default expression, including functions such as `now()` or `gen_random_uuid()` or unsupported constant expressions, it still adds the column, but existing rows receive `NULL` in that column. This fallback does not evaluate the upstream expression in RisingWave.
 * `DROP COLUMN`: Allows you to remove an existing column from a table.
 
 During automatic schema changes, RisingWave maps PostgreSQL enum arrays, such
