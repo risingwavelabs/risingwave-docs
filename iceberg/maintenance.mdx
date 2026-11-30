@@ -220,7 +220,7 @@ The age threshold protects files that a write or commit in progress has created 
 
 You can run orphan file cleanup in two ways:
 
-- **Periodically**: Set `enable_orphan_file_cleanup = true`. The meta node scans each enabled table every `iceberg_orphan_file_cleanup_interval_sec`.
+- **Periodically**: Set `enable_orphan_file_cleanup = true`. Every `iceberg_orphan_file_cleanup_interval_sec`, the meta node scans enabled tables registered for maintenance. After a meta-node restart, an idle sink can remain unscanned until a later commit or other maintenance update registers it again. Use `VACUUM ORPHAN` when you need cleanup immediately instead of relying on the periodic interval.
 - **Manually**: Run [`VACUUM ORPHAN`](/sql/commands/sql-vacuum). It runs immediately, even when `enable_orphan_file_cleanup` is `false`, and returns a notice with the number of removed files.
 
 ```sql
