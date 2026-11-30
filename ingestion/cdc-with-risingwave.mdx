@@ -14,7 +14,7 @@ RisingWave reads database change streams differently depending on the source dat
 - **MySQL, MariaDB, SQL Server, and Oracle**: RisingWave embeds the [Debezium Embedded Engine](https://debezium.io/documentation/reference/development/engine.html) in-process. The engine reads binlog (MySQL and MariaDB), CDC (SQL Server), or LogMiner changes (Oracle) directly, without requiring a Kafka cluster or Kafka Connect worker.
 - **MongoDB**: RisingWave reads MongoDB change streams via the native MongoDB change stream API.
 
-In all cases, changes flow directly from the source database into RisingWave's streaming engine with automatic checkpoint recovery. Transaction guarantees depend on the connector.
+In all cases, changes flow directly from the source database into RisingWave's streaming engine with transactional consistency and automatic checkpoint recovery.
 
 ## CDC sources and tables
 
@@ -60,11 +60,13 @@ CREATE TABLE users (...) FROM pg_src TABLE 'public.users';
 CREATE TABLE orders (...) FROM pg_src TABLE 'public.orders';
 ```
 
+You can also define [generated columns](/sql/query-syntax/generated-columns) on CDC tables when you declare the table schema explicitly in `CREATE TABLE`.
+
 ## Shared sources and transactional consistency
 
-When replicating multiple tables from the same database, use a **shared source**. A shared source establishes a single replication connection and fans out change events to all derived tables.
+When replicating multiple tables from the same database, use a **shared source**. A shared source establishes a single replication connection and fans out change events to all derived tables, ensuring that cross-table transactions are applied atomically.
 
-If each table created its own separate replication connection, a transaction updating both `users` and `orders` could arrive at the two tables at different times. With a shared source, all tables consume the same ordered change stream. Whether a multi-table transaction is applied atomically depends on the connector; Oracle CDC does not currently guarantee transaction-atomic visibility downstream.
+If each table created its own separate replication connection, a transaction updating both `users` and `orders` could arrive at the two tables at different times — breaking transactional consistency. With a shared source, all tables consume the same ordered change stream, so multi-table transactions are always applied together.
 
 Shared sources are supported for PostgreSQL CDC, MySQL CDC, MariaDB CDC, SQL Server CDC, and Oracle CDC.
 

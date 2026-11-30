@@ -26,7 +26,21 @@ Before creating the source, make sure that:
 - The connector user has the `SELECT_CATALOG_ROLE` and `EXECUTE_CATALOG_ROLE` roles and these privileges: `CREATE SESSION`, `SET CONTAINER`, `FLASHBACK ANY TABLE`, `SELECT ANY TABLE`, `SELECT ANY TRANSACTION`, `LOGMINING`, `LOCK ANY TABLE`, `CREATE TABLE`, and `CREATE SEQUENCE`.
 - Redo logs are retained long enough for backfill and recovery. RisingWave does not automatically take a new snapshot if the required redo has expired.
 
-Oracle CDC also requires a heartbeat table with two `NUMBER` columns named `ID` and `HEARTBEAT`, a single-column primary key on `ID`, and a seed row whose `ID` is `1`. The connector user must be able to update `HEARTBEAT`. To let RisingWave create and seed this table, set `heartbeat.table.auto.initialize = 'true'`. The table's schema must already exist.
+Oracle CDC also requires a heartbeat table with two `NUMBER` columns named `ID` and `HEARTBEAT`, a single-column primary key on `ID`, and a seed row whose `ID` is `1`. The connector user must be able to update `HEARTBEAT`.
+
+For manual setup, connect to the PDB that contains the captured tables (`ORCLPDB1` in the source example below). Run this SQL as the heartbeat-table owner (`RW_CDC` in this example), or ask your DBA to run it. The `RW_CDC` schema must already exist.
+
+```sql
+CREATE TABLE RW_CDC.RW_HEARTBEAT (
+  ID NUMBER(1) PRIMARY KEY,
+  HEARTBEAT NUMBER(1) NOT NULL
+);
+
+INSERT INTO RW_CDC.RW_HEARTBEAT (ID, HEARTBEAT) VALUES (1, 0);
+COMMIT;
+```
+
+Alternatively, set `heartbeat.table.auto.initialize = 'true'` to let RisingWave create and seed the table. Its schema must already exist. If the table belongs to a different user, grant the connector user `UPDATE (HEARTBEAT)` on that table.
 
 ## Create a shared source
 
@@ -92,7 +106,7 @@ FROM oracle_source TABLE 'APP.ORDERS';
 
 ## Limitations
 
-- Parallel snapshot splits are not supported. Oracle CDC backfills each table in primary-key order with a single snapshot reader.
+- Parallelized CDC table backfill is not supported. Oracle CDC reads each table in primary-key order with one snapshot reader. This is separate from [Cloud serverless backfilling](/processing/serverless-backfill), which runs materialized view, sink, and index backfill on dedicated resources.
 - The order of a composite primary key in the RisingWave table must match the Oracle primary-key index.
 - Automatic schema change is not supported.
 - Committed changes are delivered, but changes from one Oracle transaction are not guaranteed to become visible atomically downstream.
