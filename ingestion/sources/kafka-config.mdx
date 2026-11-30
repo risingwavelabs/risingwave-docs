@@ -165,6 +165,7 @@ These parameters are used with `FORMAT` and `ENCODE` to specify how RisingWave s
 | *message*             | Message name of the main Message in schema definition. Required for Protobuf.                                                                                                                                                                                                  |
 | *location*            | Web location of the schema file in `http://...`, `https://...`, or `S3://...` format. <ul><li>This option is not supported for Avro data.</li><li>For Protobuf data, you must specify either a schema location or a schema registry but not both.</li></ul>                   |
 | *schema.registry*     | Confluent Schema Registry URL. Example: `http://127.0.0.1:8081`. <ul><li>For Avro data, you must specify a Confluent Schema Registry or an AWS Glue Schema Registry.</li><li>For Protobuf data, you must specify either a schema location or a Confluent Schema Registry but not both.</li></ul> |
+| `schema.registry.name.strategy` | **Optional**. Subject naming strategy for Confluent Schema Registry. Supported values: `topic_name_strategy` (default), `record_name_strategy`, and `topic_record_name_strategy`. For either non-default strategy, specify the record name with `message`; use `key.message` when loading a key schema. |
 | *schema.registry.username* | **Conditional**. User name for the schema registry. It must be specified with `schema.registry.password`.                                                                                                                                                                            |
 | *schema.registry.password* | **Conditional**. Password for the schema registry. It must be specified with `schema.registry.username`.                                                                                                                                                                            |
 | *schema.registry.ca_pem_path* | **Optional**. Path to a custom root CA certificate file (PEM format) for the schema registry HTTPS connection. Set to `'ignore'` to disable TLS certificate verification (not recommended for production). Supports secret management via `SECRET ... AS FILE`. |
@@ -190,6 +191,18 @@ ENCODE <encoding> (
   schema.registry = 'https://<schema-registry-address>'
 )
 ```
+
+To look up a subject named after the record instead of the topic, set `schema.registry.name.strategy = 'record_name_strategy'` and provide the record name:
+
+```sql
+ENCODE AVRO (
+  schema.registry = 'https://<schema-registry-address>',
+  schema.registry.name.strategy = 'record_name_strategy',
+  message = 'com.example.Order'
+)
+```
+
+With `topic_record_name_strategy`, RisingWave looks up `<topic>-<record-name>` instead. The default `topic_name_strategy` uses `<topic>-value` for value schemas and `<topic>-key` for key schemas.
 
 <Note>
 For Protobuf data, RisingWave bundles only protobuf [well-known types](https://protobuf.dev/reference/protobuf/google.protobuf/), such as `google/protobuf/timestamp.proto`, `duration.proto`, `any.proto`, `empty.proto`, `struct.proto`, and wrappers. Other imports, including Google common types such as `google/type/date.proto`, `google/type/latlng.proto`, `google/rpc/*`, `google/api/*`, and `confluent/meta.proto`, must be available as schema references in Confluent Schema Registry.
