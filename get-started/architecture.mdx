@@ -119,6 +119,21 @@ This architecture means there's no limit to the amount of data that can be wareh
 
 Each **Compute Node** operates independently, enabling high parallelism for both streaming and batch jobs. Data streams are partitioned and hashed to **vnodes**. As each Compute Node owns an independent set of vnodes, its computation remains isolated from other Compute Nodes.
 
+#### Inspect row distribution
+
+Hummock tables, materialized views, and indexes expose the hidden `smallint` system column `_rw_vnode` in batch queries. The column identifies the vnode of each stored row, so you can inspect row distribution directly:
+
+```sql
+SELECT _rw_vnode, COUNT(*)
+FROM orders
+GROUP BY _rw_vnode
+ORDER BY _rw_vnode;
+```
+
+Because `_rw_vnode` is hidden, `SELECT *` and `table.*` omit it. Reference the column explicitly, and qualify it with a table name or alias when joining relations. Querying an index directly returns the vnode of the index row rather than that of its base table. Singleton relations return `0`, and changing actor parallelism does not change a row's vnode.
+
+The `_rw_vnode` column cannot be written by DML, used in a DML `RETURNING` list, or selected as input to a streaming job. External sources and Iceberg engine tables do not expose it.
+
 ### Compute-Compactor
 
 As the Compute Node scales up in resources, for instance, from 1 CPU to 8 CPUs, the parallelism of data ingestion also increases proportionally. This scaling can raise ingestion rates from 100K records per second to 800K records per second. The corresponding increase in write pressure on storage often leads to significant accumulation of unsorted data in the L0 level.
