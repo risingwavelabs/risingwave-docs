@@ -1,0 +1,169 @@
+---
+title: "Autoscaling"
+description: "Let RisingWave Cloud resize the nodes of your cluster automatically, within a minimum and maximum capacity that you set."
+---
+
+Autoscaling adjusts the capacity of a RisingWave Cloud cluster to match its load. You set a minimum and a maximum capacity in [RWUs](/cloud/pricing#risingwave-unit-rwu). Within that range, RisingWave Cloud adds capacity when the nodes are busy and removes it when the cluster is quiet, so you can absorb peaks without scaling by hand and avoid paying for idle capacity.
+
+<Note>
+Compute autoscaling (autoscaling for streaming nodes) is in **beta** and is managed with the [`rwc` CLI](/cloud/install-cli). Commands and behavior may change before general availability.
+</Note>
+
+## Supported node types
+
+| Node type | Autoscaling |
+|:--|:--|
+| **Streaming Node** | Beta. Supported for the default resource group and every other [resource group](/cloud/manage-resources). See [Streaming nodes](#streaming-nodes). |
+| **Compactor Node** | Use [Serverless Compaction](/cloud/serverless-compaction), which scales compactors automatically. |
+| **Serving Node**, **Meta Node** | Not supported. These nodes keep their size; [scale them manually](/cloud/scale-a-project-manually). |
+
+## Requirements
+
+These requirements apply to every node type that supports autoscaling.
+
+- The cluster is a hosted cluster, a [BYOC](/cloud/project-byoc) cluster on AWS or GCP, or a [BYOK](/cloud/project-byok) cluster. BYOC clusters on Azure are not supported.
+- For BYOC and BYOK, the environment uses the hosted telemetry stack: the VictoriaMetrics instance that RisingWave Cloud deploys inside your environment (the `hosted_vm` metrics mode). This is the default for BYOC on AWS and GCP and for BYOK.
+- The cluster is on the [Pro plan](/cloud/pricing#pro-plan) and is not a standalone (single-node) deployment. Basic plan clusters always run as a single standalone node, so they are not supported.
+- The latest `rwc` CLI is installed and authenticated. See [Install the RisingWave Cloud CLI](/cloud/install-cli).
+
+## Streaming nodes
+
+### Requirements
+
+- The cluster runs RisingWave v2.8.0 or later. See [Update RisingWave version](/cloud/update-database-version).
+
+<Warning>
+In a BYOK environment, you manage the Kubernetes nodes. Set the maximum to a size that your node pools can schedule. If the new streaming nodes can't be scheduled, the resize stalls and autoscaling stops making changes. See [Troubleshooting](#troubleshooting).
+</Warning>
+
+### What autoscaling changes
+
+- **Per resource group.** Each [resource group](/cloud/manage-resources), including the default one, has its own range and can be turned on or off on its own. Autoscaling only resizes the streaming nodes of the resource groups where it's enabled. See [Resource groups](#resource-groups).
+- **Capacity is counted in vCPUs.** For autoscaling, 1 RWU is 1 vCPU of streaming node, and the capacity is the total number of vCPUs across all streaming nodes. For example, 2 nodes with 4 vCPUs each is 8 RWUs. For memory-optimized node sizes, the [billed RWUs](/cloud/pricing#risingwave-unit-rwu) can be higher than this capacity.
+- **Node sizes come from your cluster plan.** Autoscaling only picks streaming node sizes that are available to your cluster. It prefers fewer, larger nodes: it grows the node size first and adds nodes once a larger size is not available.
+
+### How autoscaling decides
+
+Every minute, autoscaling reads the average CPU utilization of the streaming nodes over the last 5 minutes and aims to keep it at about 70%.
+
+- **Scale up** when utilization is above 77%. The new capacity brings utilization back to about 70%, and at most doubles the capacity in one step, except when moving the cluster up into the range.
+- **Scale down** when utilization is below about 60%. Each step removes at most 25% of the capacity, or the capacity of one node if that is larger. To avoid reacting to short dips, the new capacity is never lower than what the busiest moment of the last 10 minutes needed.
+- **Protect memory.** Autoscaling skips any change that reduces memory if the peak memory used by the streaming nodes over the last 5 minutes would reach 90% or more of the new capacity. This also applies when moving the cluster down into a lowered range.
+- **Wait after each resize:** 5 minutes after a scale-up and 15 minutes after a scale-down.
+- **Stay within the range.** If the current capacity is outside the range, for example right after you first enable autoscaling or change the range, autoscaling moves the cluster into the range at the next check after any wait period.
+- **Only act on running clusters.** Autoscaling waits while the cluster is not in the running state, for example during an upgrade or a manual scale.
+
+<Warning>
+Each resize is applied the same way as a [manual scale](/cloud/scale-a-project-manually). Streaming jobs pause briefly while the cluster recovers on the new nodes, then continue automatically.
+</Warning>
+
+### Set up autoscaling
+
+<Steps>
+  <Step title="Find the cluster UUID">
+    ```bash
+    rwc cluster list
+    ```
+  </Step>
+  <Step title="Set the range and turn on autoscaling">
+    ```bash
+    rwc cluster autoscaling update --uuid <cluster-uuid> \
+      --min-rwu 8 --max-rwu 32 --enabled
+    ```
+
+    ```
+    Autoscaling configuration updated for cluster <cluster-uuid>.
+    ```
+
+    All four flags are required. The range must meet these rules:
+
+    - Both values are between 0.5 and 1024, in steps of 0.5.
+    - The minimum is not larger than the maximum.
+    - At least one streaming node configuration available to your cluster (node size × node count, up to your plan's node limit) has a total capacity within the range.
+  </Step>
+  <Step title="Check the configuration">
+    ```bash
+    rwc cluster autoscaling status --uuid <cluster-uuid>
+    ```
+
+    ```
+    Cluster: <cluster-uuid>
+    Enabled: true
+    Minimum RWU: 8
+    Maximum RWU: 32
+    ```
+
+    Add `--json` for JSON output.
+  </Step>
+</Steps>
+
+### Change the range
+
+Run `update` again with the new values. Pass `--enabled` to keep autoscaling on:
+
+```bash
+rwc cluster autoscaling update --uuid <cluster-uuid> \
+  --min-rwu 16 --max-rwu 64 --enabled
+```
+
+To save a range without turning autoscaling on, pass `--enabled=false`.
+
+### Pause or resume autoscaling
+
+```bash
+rwc cluster autoscaling disable --uuid <cluster-uuid>
+rwc cluster autoscaling enable --uuid <cluster-uuid>
+```
+
+Disabling stops new automatic changes; a resize that is already in progress finishes. The cluster keeps its size, and you can scale it manually as usual. The range is kept, so `enable` resumes with the same range. Set a range with `update` before you run `enable` for the first time.
+
+If an automatic resize fails, or the range no longer fits the cluster (for example after a plan change), autoscaling stops making changes on its own, while `status` still shows `Enabled: true`. Running `enable` or `update` again resumes it.
+
+### Resource groups
+
+Without `--resource-group`, every `rwc cluster autoscaling` command applies to the default resource group. To manage another resource group, add `--resource-group` (or `-g`) with its name:
+
+```bash
+rwc cluster autoscaling update --uuid <cluster-uuid> --resource-group <resource-group> \
+  --min-rwu 4 --max-rwu 16 --enabled
+rwc cluster autoscaling status --uuid <cluster-uuid> --resource-group <resource-group>
+rwc cluster autoscaling disable --uuid <cluster-uuid> --resource-group <resource-group>
+```
+
+Each resource group is evaluated on its own, using the CPU and memory of its own streaming nodes. The same rules, range limits, and wait periods apply.
+
+### Choose a range
+
+- **Minimum**: enough capacity for your steady load, including the catch-up work after a recovery or a burst of incoming data.
+- **Maximum**: the most capacity you want to pay for at peak. In a BYOK environment, also keep it within what your node pools can schedule.
+- If you're unsure, start with the current size as the maximum and a lower minimum, then review how the cluster behaves in [cluster metrics](/cloud/check-status-and-metrics).
+
+### Scale manually while autoscaling is on
+
+If you scale the streaming nodes of a resource group manually while autoscaling is enabled for it, autoscaling continues from the new size. It may change the size again later, and it moves the cluster back into the range if the new size is outside it. To keep a fixed size, disable autoscaling first.
+
+### Troubleshooting
+
+#### Autoscaling is enabled but the cluster never resizes
+
+First check whether a resize is expected. Autoscaling holds the current size, without any error, while:
+
+- CPU utilization stays between about 60% and 77%.
+- A wait period after the last resize hasn't passed.
+- The cluster is not in the running state.
+- A scale-down would push memory usage to 90% or more of the smaller capacity.
+- No smaller streaming node configuration available to your cluster fits the scale-down step.
+
+If none of these apply, autoscaling may have stopped itself. It does this when an automatic resize fails or stalls, or when the range no longer fits the cluster, for example after a plan change. In BYOK, a common cause is new nodes that your node pools can't schedule. `status` still shows `Enabled: true` in this case. Fix the cause, then run `rwc cluster autoscaling enable` or `update` to resume.
+
+#### Error messages
+
+| Error message | What to do |
+|:--|:--|
+| `compute autoscaling requires hosted metrics for BYOC and BYOK clusters` | The environment doesn't use the `hosted_vm` metrics mode, for example because it was created with metrics turned off or it is an Azure BYOC environment. Contact RisingWave support. |
+| `compute autoscaling requires RisingWave version >= v2.8.0, current version: <version>` | [Update the cluster](/cloud/update-database-version) to v2.8.0 or later. |
+| `compute autoscaling isn't supported for standalone deployment` | The cluster is a standalone (single-node) deployment, such as any Basic plan cluster. Autoscaling needs a Pro plan cluster with separate streaming nodes. |
+| `no representable compute spec within the configured range` | No combination of node size and node count available to your cluster has a total capacity within the range. Widen the range. |
+| `autoscaling config not found` | No range is set yet for this resource group. Run `rwc cluster autoscaling update` first. |
+| `resource group <name> not found` | Check the name with `rwc cluster resource-group list --uuid <cluster-uuid>`. |
+| `unknown flag: --min-rwu` | Your `rwc` is too old. [Install the latest version](/cloud/install-cli). |
