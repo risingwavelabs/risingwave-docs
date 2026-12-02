@@ -67,6 +67,7 @@ You can use one shared source to create tables from multiple databases by settin
 | `database.name` | Name of the database to replicate. To replicate tables from multiple databases, specify a comma-separated list. |
 | `server.id` | **Optional.** A numeric replication client ID. It must be unique among all replication clients in the MariaDB cluster. If omitted, RisingWave generates a random ID. |
 | `auto.schema.change` | **Optional.** Set to `true` to replicate supported upstream table schema changes. The default is `false`. The value must be a plaintext Boolean; you cannot provide it as a secret. |
+| `transactional` | **Optional.** Whether RisingWave uses transaction metadata to try to keep all rows from one upstream transaction in a single chunk. The default is `true` for a shared source. Set to `false` to disable transaction metadata. This grouping is best effort: transactions with more than 4,096 rows or rate-limited sources can still be split across chunks. The value must be a plaintext Boolean; you cannot provide it as a secret. |
 | `ssl.mode` | **Optional.** TLS mode. Accepted values are `disabled`, `required`, `verify-ca`, and `verify-full`. The default is `disabled`. `preferred` is not supported. |
 | `ssl.root.cert` | **Optional.** Path to a CA certificate. Set this when `ssl.mode` is `verify-ca` or `verify-full` and the MariaDB server certificate is signed by a private CA. |
 
