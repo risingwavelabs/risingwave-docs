@@ -61,7 +61,7 @@ You can find the SSO URL and download the certificate file here.
 
 
 4. Click **Confirm** to save the configuration.
-5. After creation, a card with the SSO details will be added to the **SSO configuration** page. Use the `AscUrl` and `Entity ID` values from this card to fill the `IdP Single Sign-On URL` and `SP Entity ID / Issuer / Audience URI` fields on your IdP platform.
+5. After creating the configuration, find `AscUrl` and `Entity ID` on the SSO card. In your IdP application, use `AscUrl` as the ACS or reply URL, and use `Entity ID` as the SP Entity ID or audience.
 <Frame>
   <img src="/images/cloud/sso/org-sso-card-v2.png"/>
 </Frame>
@@ -86,6 +86,45 @@ You can find the SSO URL and download the certificate file here.
 
 
 6. Switch the toggle on the card to enable the SSO configuration for your organization.
+
+## Set up SAML SSO with Lark
+
+Use this procedure if your Lark organization can create custom SAML 2.0 applications. You need access to manage app SSO in Lark and organization SSO in RisingWave Cloud. Choose a pilot user whose Lark work email matches the email they use in RisingWave Cloud.
+
+### Create the SAML application in Lark
+
+1. Open [Lark app SSO management](https://anycross.larksuite.com/console/identity/sso-app-manager). Create a custom application named **RisingWave Cloud** and select **SAML 2.0** in its application configuration.
+2. Map the SAML `NameID` to the user's work email address.
+3. If Lark requires service provider (SP) details to save the application, use temporary ACS and Entity ID values from the example below. Replace both values before giving users access.
+4. Download the app's IdP metadata. Find the `SingleSignOnService` endpoint (`Location`) and its `Binding`, and obtain the public X.509 signing certificate. If the metadata provides only the certificate body in `X509Certificate`, wrap it in `-----BEGIN CERTIFICATE-----` and `-----END CERTIFICATE-----` lines to create a PEM file.
+
+<Accordion title="Provide SP metadata as an XML file">
+If Lark asks for an SP metadata file, save the following example as `risingwave-cloud-sp.xml`. The values below are for initial setup. Once you have the values from the RisingWave Cloud SSO card, replace `entityID` with `Entity ID` and `Location` with the full `AscUrl`, including its query string.
+
+```xml
+<EntityDescriptor xmlns="urn:oasis:names:tc:SAML:2.0:metadata"
+                  entityID="urn:example:risingwave-cloud">
+  <SPSSODescriptor protocolSupportEnumeration="urn:oasis:names:tc:SAML:2.0:protocol">
+    <AssertionConsumerService Binding="urn:oasis:names:tc:SAML:2.0:bindings:HTTP-POST"
+                              Location="https://example.com/saml/acs" index="0"/>
+  </SPSSODescriptor>
+</EntityDescriptor>
+```
+</Accordion>
+
+### Create the SSO configuration in RisingWave Cloud
+
+1. In [**Organization**](https://cloud.risingwave.com/dashboard/organization) > **SSO**, select **Create SSO configuration**.
+2. Enter the Lark `SingleSignOnService` endpoint as the SSO URL and provide the PEM-encoded public signing certificate. Select the request binding for that endpoint and the signature algorithm configured for the Lark SAML app.
+3. Save the configuration and copy `AscUrl` and `Entity ID` from its SSO card.
+
+### Complete the Lark configuration and test sign-in
+
+1. In the Lark app, set the application's ACS (single sign-on URL) to the full `AscUrl` and the SP Entity ID (audience) to `Entity ID`. If you uploaded an XML file, replace it with the updated file. Save the app and grant access to the pilot user.
+2. Enable the SSO configuration in RisingWave Cloud.
+3. In a private browser window, open the [RisingWave Cloud sign-in page](https://cloud.risingwave.com/auth/signin/), select **Enterprise single sign-on**, and enter the pilot user's work email. Complete the Lark sign-in prompt and verify that you land in the expected RisingWave Cloud organization.
+
+If sign-in fails after Lark authenticates the user, check the full ACS URL, audience, and signing certificate first. Then check that the `NameID` value matches the email entered on the RisingWave Cloud sign-in page.
 
 ## Logging in with SSO
 
