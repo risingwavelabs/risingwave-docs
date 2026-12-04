@@ -12,7 +12,7 @@ This article will guide you through the process of setting up SSO for your organ
 
 ### Step 1: Create a SAML application on your IdP platform
 
-Begin this process by setting up a SAML application on your IdP platform, such as Okta.
+Begin this process by setting up a SAML application on your IdP platform, such as Okta. For Lark, follow the first Lark walkthrough in [Step 2](#step-2-configure-sso-on-risingwave-cloud) to create the app and get its IdP metadata.
 
 During the setup, provide placeholder values for the following fields:
 
@@ -23,7 +23,7 @@ Configure the properties below on the IdP platform:
 
 | Property                         | Description                                                                                                                                                                              |
 | :------------------------------- | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **IdP Single Sign-On URL**       | URL of the receiver of the SAML AuthNRequest.  Use a placeholder value initially. You'll get the actual value from your IdP after providing it with the Atlas metadata.                  |
+| **IdP Single Sign-On URL**       | URL that receives SAML authentication requests. Get this value from the IdP application's SAML setup instructions or metadata.                                                                    |
 | **IdP Signature Certificate**    | PEM-encoded public key certificate of the IdP.  You can obtain this value from your IdP. You can either upload the certificate from your computer or paste the contents into a text box. |
 | **Request Binding**              | SAML Authentication Request Protocol binding used to send the AuthNRequest. It can be either **HTTP POST** or **HTTP REDIRECT**.                                                         |
 | **Response Signature Algorithm** | Response algorithm used to sign the SAML AuthNRequest. It can be either **SHA-256** or **SHA-1**.                                                                                        |
@@ -59,6 +59,16 @@ You can find the SSO URL and download the certificate file here.
 </Frame>
 </Accordion>
 
+<Accordion title="If you're using Lark, get the SSO URL and certificate here">
+
+You need permission to create a custom SAML 2.0 application in Lark AnyCross.
+
+1. Open [Lark app SSO management](https://anycross.larksuite.com/console/identity/sso-app-manager) and create a custom app named **RisingWave Cloud**.
+2. In **App Configuration**, expand **More configurations** and enable **SAML 2.0 Protocol**. If the app requires a **Login callback URL** before you can save it, enter a temporary URL such as `https://example.com/saml/acs`. Replace it with the full Cloud ACS URL before granting access.
+3. In **SAML 2.0 protocol endpoint**, download the **Metadata file** and the **X.509 certificate**.
+4. In RisingWave Cloud, enter Lark's **Authentication request endpoint** as the SSO URL and upload the signing certificate in PEM format. Use the `Binding` shown for the matching `SingleSignOnService` endpoint in the metadata. If you only have the `X509Certificate` value from the metadata, put it between `-----BEGIN CERTIFICATE-----` and `-----END CERTIFICATE-----` lines in a PEM file.
+
+</Accordion>
 
 4. Click **Confirm** to save the configuration.
 5. After creating the configuration, find `AscUrl` and `Entity ID` on the SSO card. In your IdP application, use `AscUrl` as the ACS or reply URL, and use `Entity ID` as the SP Entity ID or audience.
@@ -83,23 +93,13 @@ You can find the SSO URL and download the certificate file here.
 4. Scroll down and click **Next**. Then, **Finish**.
 </Accordion>
 
+<Accordion title="If you're using Lark, enter the Cloud ACS URL and Entity ID here">
 
+1. In the Lark app's **App Configuration**, replace **Login callback URL** with the full `AscUrl` from the Cloud SSO card, including its query string.
+2. Under **SAML 2.0 Protocol**, set the **Audience** to Cloud's **Entity ID**. If Lark uses the issuer in the SAML request as its default audience, that issuer must match the Cloud **Entity ID**. The recipient must match the ACS URL.
+3. Set the SAML `NameID` to the user's work email address. Save the app and grant access to a pilot user in **Access Entitlements**. Use a pilot whose work email matches their RisingWave Cloud login.
 
-6. Switch the toggle on the card to enable the SSO configuration for your organization.
-
-## Set up SAML SSO with Lark
-
-Use this procedure if your Lark organization can create custom SAML 2.0 applications. You need access to manage app SSO in Lark and organization SSO in RisingWave Cloud. Choose a pilot user whose Lark work email matches the email they use in RisingWave Cloud.
-
-### Create the SAML application in Lark
-
-1. Open [Lark app SSO management](https://anycross.larksuite.com/console/identity/sso-app-manager). Create a custom application named **RisingWave Cloud** and select **SAML 2.0** in its application configuration.
-2. Map the SAML `NameID` to the user's work email address.
-3. If Lark requires service provider (SP) details to save the application, use temporary ACS and Entity ID values from the example below. Replace both values before giving users access.
-4. Download the app's IdP metadata. Find the `SingleSignOnService` endpoint (`Location`) and its `Binding`, and obtain the public X.509 signing certificate. If the metadata provides only the certificate body in `X509Certificate`, wrap it in `-----BEGIN CERTIFICATE-----` and `-----END CERTIFICATE-----` lines to create a PEM file.
-
-<Accordion title="Provide SP metadata as an XML file">
-If Lark asks for an SP metadata file, save the following example as `risingwave-cloud-sp.xml`. The values below are for initial setup. Once you have the values from the RisingWave Cloud SSO card, replace `entityID` with `Entity ID` and `Location` with the full `AscUrl`, including its query string.
+If you configure the app by importing service provider (SP) metadata, save the example below as `risingwave-cloud-sp.xml`. Replace `entityID` with the Cloud **Entity ID** and `Location` with the full **AscUrl**, then upload the file under **Import SAML metadata**. In the XML file, write any `&` in the URL as `&amp;`.
 
 ```xml
 <EntityDescriptor xmlns="urn:oasis:names:tc:SAML:2.0:metadata"
@@ -110,21 +110,10 @@ If Lark asks for an SP metadata file, save the following example as `risingwave-
   </SPSSODescriptor>
 </EntityDescriptor>
 ```
+
 </Accordion>
 
-### Create the SSO configuration in RisingWave Cloud
-
-1. In [**Organization**](https://cloud.risingwave.com/dashboard/organization) > **SSO**, select **Create SSO configuration**.
-2. Enter the Lark `SingleSignOnService` endpoint as the SSO URL and provide the PEM-encoded public signing certificate. Select the request binding for that endpoint and the signature algorithm configured for the Lark SAML app.
-3. Save the configuration and copy `AscUrl` and `Entity ID` from its SSO card.
-
-### Complete the Lark configuration and test sign-in
-
-1. In the Lark app, set the application's ACS (single sign-on URL) to the full `AscUrl` and the SP Entity ID (audience) to `Entity ID`. If you uploaded an XML file, replace it with the updated file. Save the app and grant access to the pilot user.
-2. Enable the SSO configuration in RisingWave Cloud.
-3. In a private browser window, open the [RisingWave Cloud sign-in page](https://cloud.risingwave.com/auth/signin/), select **Enterprise single sign-on**, and enter the pilot user's work email. Complete the Lark sign-in prompt and verify that you land in the expected RisingWave Cloud organization.
-
-If sign-in fails after Lark authenticates the user, check the full ACS URL, audience, and signing certificate first. Then check that the `NameID` value matches the email entered on the RisingWave Cloud sign-in page.
+6. Switch the toggle on the card to enable the SSO configuration for your organization.
 
 ## Logging in with SSO
 
@@ -141,3 +130,5 @@ Once SSO is configured for your organization, all users can log in to RisingWave
   <img src="/images/cloud/sso/org-sso-login-2-v2.png"/>
 </Frame>
 3. You'll be redirected to your IdP platform to complete the authentication process.
+
+For Lark, test in a private browser window with the pilot user and confirm that they land in the expected RisingWave Cloud organization. If sign-in fails after Lark authenticates the user, check the full ACS URL, the audience, the signing certificate, and the work email in `NameID`.
