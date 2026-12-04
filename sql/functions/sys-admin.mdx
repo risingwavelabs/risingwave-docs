@@ -112,6 +112,22 @@ SELECT rw_recovery_status();
 'RUNNING'
 ```
 
+## `rw_warmup()`
+
+Warms the cache for a Hummock-backed table, materialized view, index, or internal table on streaming compute nodes. This function is available only in batch queries and requires a [premium feature license](/get-started/premium-features). Only the object's owner or a superuser can call it.
+
+Pass a positive table ID from the corresponding `rw_catalog` system table. The function returns the total number of keys scanned across the streaming compute nodes.
+
+```sql Syntax
+rw_warmup(table_id int4) -> int8
+```
+
+```sql Example
+SELECT rw_warmup(id)
+FROM rw_catalog.rw_tables
+WHERE name = 'my_table';
+```
+
 ## `pg_is_in_recovery()`
 
 Checks if the PostgreSQL instance is currently in recovery mode.
