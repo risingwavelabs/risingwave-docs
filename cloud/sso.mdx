@@ -63,7 +63,7 @@ You can find the SSO URL and download the certificate file here.
 
 You need permission to create a custom SAML 2.0 application in Lark AnyCross.
 
-1. Open [Lark app SSO management](https://anycross.larksuite.com/console/identity/sso-app-manager). In **Identity**, click **Create app** and name the custom app **RisingWave Cloud**.
+1. Open [Lark app SSO management](https://anycross.larksuite.com/console/identity/sso-app-manager). In **Identity**, go to **SSO** → **Apps** → **Create App** and name the custom app **RisingWave Cloud**.
 2. In **App Configuration**, expand **More configurations** and enable **SAML 2.0 Protocol**. If the app requires a **Login callback URL** before you can save it, enter a temporary URL such as `https://example.com/saml/acs`. Replace it with the full Cloud ACS URL before granting access.
 3. On the right, expand **SAML 2.0 protocol endpoint**. Use the values in that panel to fill in the Cloud form.
 
@@ -75,7 +75,11 @@ You need permission to create a custom SAML 2.0 application in Lark AnyCross.
 
    If you only have the `X509Certificate` value from the metadata, put it between `-----BEGIN CERTIFICATE-----` and `-----END CERTIFICATE-----` lines in a PEM file.
 
-[View the Lark endpoint and certificate panel in Mobio's example](https://help.mobio.io/wp-content/uploads/2024/12/image-125.png).
+<Frame caption="SAML endpoint and certificate panel in Lark AnyCross">
+  <img src="https://sf-anycross-public.larksuitecdn.com/obj/anycross-us/anycross-icon/c478b3c7-71ce-4fcc-b9e7-07e43ac2e364/image.png" alt="Lark SAML endpoint panel with the authentication request endpoint, metadata download, and X.509 certificate download" />
+</Frame>
+
+See [Lark's AnyCross SAML guide](https://anycross.larksuite.com/documentation/sso/protocol/SAML#Create%20SSO%20custom%20app%20on%20AnyCross) for the full app setup.
 
 </Accordion>
 
@@ -109,13 +113,21 @@ You need permission to create a custom SAML 2.0 application in Lark AnyCross.
    | From the Cloud SSO card | In Lark AnyCross |
    | --- | --- |
    | **AscUrl** | Under **Authentication configuration**, replace **Login callback URL** with the full URL, including the query string. |
-   | **Entity ID** | Under **More configurations** → **SAML 2.0 Protocol**, set **Audience** to this value. |
+   | **Entity ID** | Under **More configurations** → **SAML 2.0 Protocol**, set a custom **Audience** to this value. |
 
-   If you use the default for **Audience**, Lark takes the issuer from the SAML request. Verify that it matches Cloud's **Entity ID**. The **Recipient** must match the full ACS URL.
+   Verify that **Recipient** and **Destination** match the full ACS URL.
 
-2. Set the SAML `NameID` to the user's work email address. Save the app and grant access to a pilot user in **Access Entitlements**. Use a pilot whose work email matches their RisingWave Cloud login.
+<Frame caption="Login callback URL in Lark AnyCross">
+  <img src="https://sf-anycross-public.larksuitecdn.com/obj/anycross-us/anycross-icon/d39335d6-8d31-4b0e-87c6-066ce183bacd/image.png" alt="Login callback URL field under Authentication configuration in Lark AnyCross" />
+</Frame>
 
-Mobio's examples show the Lark fields for the [login callback URL](https://help.mobio.io/wp-content/uploads/2024/12/image-123-1024x576.png) and [Audience and Recipient](https://help.mobio.io/wp-content/uploads/2024/12/image-124-1024x560.png). Use the values from your Cloud SSO card.
+<Frame caption="SAML authorization and Name ID settings in Lark AnyCross">
+  <img src="https://sf-anycross-public.larksuitecdn.com/obj/anycross-us/anycross-icon/c1428833-62c6-46f4-b531-a333f9b38fc0/image.png" alt="Lark SAML settings showing the metadata import, Audience, Recipient, Destination, and Name ID fields" />
+</Frame>
+
+Use the values from your Cloud SSO card in these fields. See the [full-size settings screenshot](https://sf-anycross-public.larksuitecdn.com/obj/anycross-us/anycross-icon/c1428833-62c6-46f4-b531-a333f9b38fc0/image.png) from [Lark's AnyCross SAML guide](https://anycross.larksuite.com/documentation/sso/protocol/SAML#Create%20SSO%20custom%20app%20on%20AnyCross).
+
+2. In **Name ID configuration**, set **Name ID** to the user's full work email address. Save the app and grant access to a pilot user under **Access Entitlements** → **Access Control**. Use a pilot whose work email matches their RisingWave Cloud login.
 
 If you configure the app by importing service provider (SP) metadata, save the example below as `risingwave-cloud-sp.xml`. Replace `entityID` with the Cloud **Entity ID** and `Location` with the full **AscUrl**, then upload the file under **Import SAML metadata**. In the XML file, write any `&` in the URL as `&amp;`.
 
