@@ -63,10 +63,19 @@ You can find the SSO URL and download the certificate file here.
 
 You need permission to create a custom SAML 2.0 application in Lark AnyCross.
 
-1. Open [Lark app SSO management](https://anycross.larksuite.com/console/identity/sso-app-manager) and create a custom app named **RisingWave Cloud**.
+1. Open [Lark app SSO management](https://anycross.larksuite.com/console/identity/sso-app-manager). In **Identity**, click **Create app** and name the custom app **RisingWave Cloud**.
 2. In **App Configuration**, expand **More configurations** and enable **SAML 2.0 Protocol**. If the app requires a **Login callback URL** before you can save it, enter a temporary URL such as `https://example.com/saml/acs`. Replace it with the full Cloud ACS URL before granting access.
-3. In **SAML 2.0 protocol endpoint**, download the **Metadata file** and the **X.509 certificate**.
-4. In RisingWave Cloud, enter Lark's **Authentication request endpoint** as the SSO URL and upload the signing certificate in PEM format. Use the `Binding` shown for the matching `SingleSignOnService` endpoint in the metadata. If you only have the `X509Certificate` value from the metadata, put it between `-----BEGIN CERTIFICATE-----` and `-----END CERTIFICATE-----` lines in a PEM file.
+3. On the right, expand **SAML 2.0 protocol endpoint**. Use the values in that panel to fill in the Cloud form.
+
+   | In Lark AnyCross | In RisingWave Cloud |
+   | --- | --- |
+   | **Authentication request endpoint** | Paste the URL into **Single sign-on URL**. |
+   | **Metadata file** → **Download File** | In the XML, find the matching `SingleSignOnService` endpoint. Use its `Binding` for **SSO protocol binding**. |
+   | **Download X.509 certificate** | Upload the PEM file under **X.509 certificate**. |
+
+   If you only have the `X509Certificate` value from the metadata, put it between `-----BEGIN CERTIFICATE-----` and `-----END CERTIFICATE-----` lines in a PEM file.
+
+[View the Lark endpoint and certificate panel in Mobio's example](https://help.mobio.io/wp-content/uploads/2024/12/image-125.png).
 
 </Accordion>
 
@@ -95,9 +104,18 @@ You need permission to create a custom SAML 2.0 application in Lark AnyCross.
 
 <Accordion title="If you're using Lark, enter the Cloud ACS URL and Entity ID here">
 
-1. In the Lark app's **App Configuration**, replace **Login callback URL** with the full `AscUrl` from the Cloud SSO card, including its query string.
-2. Under **SAML 2.0 Protocol**, set the **Audience** to Cloud's **Entity ID**. If Lark uses the issuer in the SAML request as its default audience, that issuer must match the Cloud **Entity ID**. The recipient must match the ACS URL.
-3. Set the SAML `NameID` to the user's work email address. Save the app and grant access to a pilot user in **Access Entitlements**. Use a pilot whose work email matches their RisingWave Cloud login.
+1. Open the Lark app's **App Configuration** and copy the two values from the Cloud SSO card into Lark.
+
+   | From the Cloud SSO card | In Lark AnyCross |
+   | --- | --- |
+   | **AscUrl** | Under **Authentication configuration**, replace **Login callback URL** with the full URL, including the query string. |
+   | **Entity ID** | Under **More configurations** → **SAML 2.0 Protocol**, set **Audience** to this value. |
+
+   If you use the default for **Audience**, Lark takes the issuer from the SAML request. Verify that it matches Cloud's **Entity ID**. The **Recipient** must match the full ACS URL.
+
+2. Set the SAML `NameID` to the user's work email address. Save the app and grant access to a pilot user in **Access Entitlements**. Use a pilot whose work email matches their RisingWave Cloud login.
+
+Mobio's examples show the Lark fields for the [login callback URL](https://help.mobio.io/wp-content/uploads/2024/12/image-123-1024x576.png) and [Audience and Recipient](https://help.mobio.io/wp-content/uploads/2024/12/image-124-1024x560.png). Use the values from your Cloud SSO card.
 
 If you configure the app by importing service provider (SP) metadata, save the example below as `risingwave-cloud-sp.xml`. Replace `entityID` with the Cloud **Entity ID** and `Location` with the full **AscUrl**, then upload the file under **Import SAML metadata**. In the XML file, write any `&` in the URL as `&amp;`.
 
