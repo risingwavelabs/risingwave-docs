@@ -106,6 +106,47 @@ RisingWave now supports the following configurations:
 | snapshot\_backfill\_finish\_max\_lagged\_barriers | 100 | The maximum number of lagged barriers allowed before a snapshot backfill job can merge into the database graph. Lower values reduce the allowed backlog before merge; higher values let backfill jobs merge sooner. |
 | unsafe\_enable\_strict\_consistency | true    | Control the strictness of stream consistency. When set to false, data inconsistency like double-insertion or double-deletion with the same primary keys will be tolerated. |
 
+### Exchange channel permits
+
+The following `[streaming.developer]` configurations control backpressure in exchange channels between streaming actors:
+
+| Configuration | Default | Description |
+| :------------ | :------ | :---------- |
+| `exchange_initial_permits` | `2048` | Maximum number of record permits held by each exchange channel. |
+| `exchange_batched_permits` | `256` | Number of record permits batched before they are returned to the upstream actor in a remote exchange. |
+| `exchange_concurrent_barriers` | `1` | Maximum number of concurrent barriers in each exchange channel. |
+
+`exchange_initial_permits` must be greater than `exchange_batched_permits` after inherited values are applied. Configure the compute-node defaults in `risingwave.toml`:
+
+```toml
+[streaming.developer]
+exchange_initial_permits = 4096
+exchange_batched_permits = 512
+exchange_concurrent_barriers = 1
+```
+
+You can override these settings for an individual streaming job. For example:
+
+```sql
+ALTER MATERIALIZED VIEW mv_name SET CONFIG (
+    streaming.developer.exchange_initial_permits = 4096,
+    streaming.developer.exchange_batched_permits = 512,
+    streaming.developer.exchange_concurrent_barriers = 1
+);
+```
+
+Each exchange channel uses the effective configuration of its upstream streaming job. Job-level overrides take effect after the job recovers. To restore inherited compute-node settings, use `RESET CONFIG`:
+
+```sql
+ALTER MATERIALIZED VIEW mv_name RESET CONFIG (
+    streaming.developer.exchange_initial_permits,
+    streaming.developer.exchange_batched_permits,
+    streaming.developer.exchange_concurrent_barriers
+);
+```
+
+`SET CONFIG` and `RESET CONFIG` are also supported for tables, sources, sinks, and indexes.
+
 ### State table memory preload
 
 <Note>
