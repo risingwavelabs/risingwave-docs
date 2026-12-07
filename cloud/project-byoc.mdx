@@ -123,6 +123,7 @@ Cross-region GCP environments can be created only in regions enabled by RisingWa
 | --- | --- | --- |
 | `zones` | List | GCP zones, such as `us-west1-a`, where the BYOC environment is provisioned. Provide exactly 3 unique zones from the environment region. It is required for a cross-region environment; if omitted for a same-region environment, RisingWave uses the control-plane default. It cannot be changed after creation; include the unchanged value in later custom-settings updates. |
 | `enable_hosted_telemetry_lb` | Boolean | Exposes hosted telemetry through internal load balancer endpoints. To connect these endpoints to Grafana, see [Connect BYOC telemetry to Grafana](/cloud/connect-byoc-telemetry-to-grafana). |
+| `vpc_mtu` | Integer | Maximum transmission unit (MTU) for the GCP VPC, in bytes. Accepts 1300 through 8896 and defaults to 1500. Requires BYOC environment version `v2026.49.0` or later. Set the MTU at creation and keep any nondefault value in later custom settings files. The MTU cannot be changed after creation. |
 
 ### Metrics settings (`metrics_settings`)
 
@@ -174,6 +175,7 @@ Cross-region GCP environments can be created only in regions enabled by RisingWa
 
    # GCP-specific settings
    gcp_settings:
+     vpc_mtu: 1460
      enable_hosted_telemetry_lb: true
 
    # Metrics settings
