@@ -103,6 +103,10 @@ CREATE TABLE [ IF NOT EXISTS ] table_name (
 | **ENGINE** | Specify the Iceberg table engine to store data natively in the Iceberg format. For more information, see [Create and manage internal Iceberg tables](/iceberg/internal-iceberg-tables).                                                                                                                                                                                                                  |
 
 <Note>
+For a table with a connector, if an incoming record omits a non-primary-key column that has a `DEFAULT`, RisingWave uses the default value evaluated when the column was created or added. This includes CDC events buffered before an `ALTER TABLE ... ADD COLUMN` operation. An explicit `NULL` remains `NULL`, and an omitted non-primary-key column without a default is set to `NULL`.
+</Note>
+
+<Note>
 Please distinguish between the parameters set in the FORMAT and ENCODE options and those set in the WITH clause. Ensure that you place them correctly and avoid any misuse.
 </Note>
 

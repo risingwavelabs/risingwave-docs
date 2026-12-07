@@ -90,12 +90,13 @@ These parameters are used in the `WITH` clause of a `CREATE SOURCE` statement.
 | `port`                     | The port number of your PostgreSQL database server. The default is 5432.                                                                                                                                                     | Yes      |
 | `username`                 | The username for connecting to your PostgreSQL database.                                                                                                                                                                     | Yes      |
 | `password`                 | The password for the PostgreSQL user.                                                                                                                                                                                        | Yes      |
-| `database.name`            | The name of the PostgreSQL database to connect to.                                                                                                                                                                           | Yes      |
+| `database.name`            | The name of the PostgreSQL database to connect to. Specify the literal name, including special characters such as `+`, `%`, and `?`; do not URL-encode it.                                                                  | Yes      |
 | `schema.name`              | The name of the PostgreSQL schema to capture changes from. Defaults to `'public'`.                                                                                                                                          | No       |
 | `slot.name`                | The name of the PostgreSQL replication slot to use. If not specified, a unique name is generated. Each source needs a unique slot. Valid characters: lowercase letters, numbers, underscore. Max length: 63.              | No       |
 | `publication.name`         | The name of the PostgreSQL publication to use. Defaults to `'rw_publication'`.                                                                                                                                              | No       |
 | `publication.create.enable`| Whether to automatically create the publication if it doesn't exist. Defaults to `true`.                                                                                                                                    | No       |
 | `auto.schema.change`       | Set to `true` to enable automatic replication of DDL changes from Postgres. Defaults to `false`. The value must be a plaintext Boolean; you cannot provide it as a secret.                                                   | No       |
+| `transactional`            | Whether RisingWave uses transaction metadata to try to keep all rows from one upstream transaction in a single chunk. Defaults to `true` for a shared source. Set to `false` to disable transaction metadata. This grouping is best effort: transactions with more than 4,096 rows or rate-limited sources can still be split across chunks. The value must be a plaintext Boolean; you cannot provide it as a secret. | No       |
 | `ssl.mode`                 | SSL/TLS encryption mode. Accepted values: `disabled`, `preferred`, `required`, `verify-ca`, `verify-full`. Defaults to `disabled`.                                                                                          | No       |
 | `ssl.root.cert`            | The PEM-encoded root certificate for `verify-ca` or `verify-full` mode. Use a [secret](/operate/manage-secrets).                                                                                                             | No       |
 | `postgres.is.aws.rds`      | Set to `true` to specify that the upstream database is AWS RDS. This enhances RDS detection and supports scenarios that use a custom DNS endpoint. The default value is `false`.                                            | No       |
@@ -348,6 +349,10 @@ Added in v2.6.0.
 </Note>
 
 RisingWave supports [TOASTed (The Oversized-Attribute Storage Technique) data](https://www.postgresql.org/docs/current/storage-toast.html) from PostgreSQL when using the CDC connector. This ensures that even columns with very large values, such as long text or large JSON objects, are ingested completely and accurately during both the initial backfill and incremental changes.
+
+<Warning>
+This support applies to the standard CDC table path with materialized row state. [CDC upsert sources](/sql/commands/sql-create-source#cdc-table-sources) created with `snapshot = 'false'` cannot reconstruct unchanged TOAST values omitted from change records. Adding a downstream sink or `AS CHANGELOG` does not recover those values.
+</Warning>
 
 Supported TOAST-able data types in Postgres:
 
