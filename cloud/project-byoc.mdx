@@ -123,7 +123,7 @@ Cross-region GCP environments can be created only in regions enabled by RisingWa
 | --- | --- | --- |
 | `zones` | List | GCP zones, such as `us-west1-a`, where the BYOC environment is provisioned. Provide exactly 3 unique zones from the environment region. It is required for a cross-region environment; if omitted for a same-region environment, RisingWave uses the control-plane default. It cannot be changed after creation; include the unchanged value in later custom-settings updates. |
 | `enable_hosted_telemetry_lb` | Boolean | Exposes hosted telemetry through internal load balancer endpoints. To connect these endpoints to Grafana, see [Connect BYOC telemetry to Grafana](/cloud/connect-byoc-telemetry-to-grafana). |
-| `vpc_mtu` | Integer | Maximum transmission unit (MTU) for the GCP VPC, in bytes. Accepts 1300 through 8896 and defaults to 1500. Requires BYOC environment version `v2026.49.0` or later. Set the MTU at creation and keep any nondefault value in later custom settings files. The MTU cannot be changed after creation. |
+| `vpc_mtu` | Integer | Maximum transmission unit (MTU) for the GCP VPC, in bytes. Accepts 1300 through 8896 and defaults to 1500. Requires BYOC environment version `v2026.46.0` or later. Set the MTU at creation and keep any nondefault value in later custom settings files. The MTU cannot be changed after creation. |
 
 ### Metrics settings (`metrics_settings`)
 
@@ -353,6 +353,8 @@ There is currently no automatic permission downgrade for the Cloud Agent service
    * [Storage Admin](https://cloud.google.com/iam/docs/understanding-roles#storage.admin)
    * [Security Admin](https://cloud.google.com/iam/docs/understanding-roles#iam.securityAdmin)
    * [Service Account Admin](https://cloud.google.com/iam/docs/understanding-roles#iam.serviceAccountAdmin)
+
+   For `rwc byoc delete`, also grant the operator [Compute Instance Admin (v1)](https://docs.cloud.google.com/iam/docs/roles-permissions/compute#compute.instanceAdmin.v1) (`roles/compute.instanceAdmin.v1`) on the BYOC project.
 
    You can remove these roles from the operator identity after the command completes. Re-grant them before using that identity for a future `rwc byoc apply` or `rwc byoc delete` operation.
 
