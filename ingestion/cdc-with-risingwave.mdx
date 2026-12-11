@@ -62,6 +62,33 @@ CREATE TABLE orders (...) FROM pg_src TABLE 'public.orders';
 
 You can also define [generated columns](/sql/query-syntax/generated-columns) on CDC tables when you declare the table schema explicitly in `CREATE TABLE`.
 
+### Primary-key ordering during snapshot backfill
+
+RisingWave merges rows from the initial snapshot with concurrent CDC events by comparing primary-key values. For PostgreSQL, MySQL, MariaDB, and SQL Server, RisingWave validates known key types and text collations so that the upstream snapshot order matches RisingWave's order.
+
+| Upstream database | Primary-key requirements |
+| :--- | :--- |
+| PostgreSQL | `TEXT` and `VARCHAR` keys require `server_encoding=UTF8` and a valid, ready, non-partial B-tree index whose leading columns contain the complete CDC primary key in the required order. An existing index with native libc `C` or `POSIX` ordering can be used; other locales require `COLLATE pg_catalog."C"` and a matching index. `BPCHAR`, `JSONB`, `citext`, arrays, and enums are rejected as primary-key types. |
+| MySQL | Character keys require the `utf8mb4_0900_bin` collation. `ENUM` keys are rejected. |
+| MariaDB | Character keys require a UTF-8 `*_nopad_bin` collation. `ENUM` keys are rejected. |
+| SQL Server | `NCHAR`, `NVARCHAR`, and `NTEXT` keys require a `*_BIN2` or `*_BIN2_UTF8` collation. `CHAR`, `VARCHAR`, and `TEXT` keys require a `*_BIN2_UTF8` collation. `XML` and `uniqueidentifier` keys are rejected. |
+
+If you have independently verified that the key orders are compatible, you can bypass these checks for an individual CDC table:
+
+```sql
+CREATE TABLE orders (*)
+WITH (bypass_pk_order_validation = 'true')
+FROM cdc_source TABLE 'public.orders';
+```
+
+The option defaults to `false` and applies to serial and parallel snapshot backfill. It skips the ordering validation, including PostgreSQL encoding and index checks, but does not change the snapshot ordering or relax schema and value-decoding checks.
+
+<Warning>
+Only bypass validation if you accept the risk of incorrect snapshot and CDC merging when the upstream and RisingWave key orders differ.
+
+Before upgrading an existing PostgreSQL CDC table with `TEXT` or `VARCHAR` keys whose locale order differs from C ordering, finish its in-progress snapshot backfill. Otherwise, recreate the table or job after the upgrade to start a new snapshot. Do not resume a partially completed old snapshot because persisted positions and split boundaries are not migrated to the new ordering.
+</Warning>
+
 ### CDC upsert sources
 
 If you only need future changes, you can expose one table from a shared MySQL, PostgreSQL, or SQL Server CDC source as an upsert source:
