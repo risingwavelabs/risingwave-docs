@@ -10,6 +10,8 @@ This article will guide you through the process of setting up SSO for your organ
 
 ## Setting up SSO configuration
 
+In RisingWave Cloud, the **SSO** tab appears for organizations with an invitation code. You need the **OrganizationAdmin** role in that organization to manage its SSO configuration.
+
 ### Step 1: Create a SAML application on your IdP platform
 
 Begin this process by setting up a SAML application on your IdP platform, such as Okta. For Lark, follow the first Lark walkthrough in [Step 2](#step-2-configure-sso-on-risingwave-cloud) to create the app and get its IdP metadata.
@@ -83,8 +85,8 @@ See [Lark's AnyCross SAML guide](https://anycross.larksuite.com/documentation/ss
 
 </Accordion>
 
-4. Click **Confirm** to save the configuration.
-5. After creating the configuration, find `AscUrl` and `Entity ID` on the SSO card. In your IdP application, use `AscUrl` as the ACS or reply URL, and use `Entity ID` as the SP Entity ID or audience.
+4. Click **Create** to save the configuration.
+5. Find the **ACS URL** and **Entity ID** in your SSO configuration. In your IdP application, use the **ACS URL** as the ACS or reply URL and the **Entity ID** as the SP entity ID or audience.
 <Frame>
   <img src="/images/cloud/sso/org-sso-card-v2.png"/>
 </Frame>
@@ -99,7 +101,7 @@ See [Lark's AnyCross SAML guide](https://anycross.larksuite.com/documentation/ss
   <img src="/images/cloud/sso/org-sso-okta-4.png"/>
 </Frame>
 
-3. Select the **Configure SAML** tab. Enter the `Single sign-on URL` and `Audience URI (SP Entity ID)` values with `AscUrl` and `Entity ID` on the SSO configuration card on RisingWave Cloud.
+3. Select the **Configure SAML** tab. Enter the Cloud **ACS URL** in **Single sign-on URL** and the Cloud **Entity ID** in **Audience URI (SP Entity ID)**.
 <Frame>
   <img src="/images/cloud/sso/org-sso-okta-5.png"/>
 </Frame>
@@ -112,7 +114,7 @@ See [Lark's AnyCross SAML guide](https://anycross.larksuite.com/documentation/ss
 
    | From the Cloud SSO card | In Lark AnyCross |
    | --- | --- |
-   | **AscUrl** | Under **Authentication configuration**, replace **Login callback URL** with the full URL, including the query string. |
+   | **ACS URL** | Under **Authentication configuration**, replace **Login callback URL** with the full URL, including the query string. |
    | **Entity ID** | Under **More configurations** → **SAML 2.0 Protocol**, set a custom **Audience** to this value. |
 
    Verify that **Recipient** and **Destination** match the full ACS URL.
@@ -127,9 +129,10 @@ See [Lark's AnyCross SAML guide](https://anycross.larksuite.com/documentation/ss
 
 Use the values from your Cloud SSO card in these fields. See the [full-size settings screenshot](https://sf-anycross-public.larksuitecdn.com/obj/anycross-us/anycross-icon/c1428833-62c6-46f4-b531-a333f9b38fc0/image.png) from [Lark's AnyCross SAML guide](https://anycross.larksuite.com/documentation/sso/protocol/SAML#Create%20SSO%20custom%20app%20on%20AnyCross).
 
-2. In **Name ID configuration**, set **Name ID** to the user's full work email address. Save the app and grant access to a pilot user under **Access Entitlements** → **Access Control**. Use a pilot whose work email matches their RisingWave Cloud login.
+2. In **Name ID configuration**, choose **Preset value** and select **Email** for **Name ID**. Click **Save and Enable** to activate the app.
+3. In **Access Entitlements** → **Access Control**, grant access to a pilot user who is already a member of the RisingWave Cloud organization you're configuring. Use the same work email for Lark and RisingWave Cloud.
 
-If you configure the app by importing service provider (SP) metadata, save the example below as `risingwave-cloud-sp.xml`. Replace `entityID` with the Cloud **Entity ID** and `Location` with the full **AscUrl**, then upload the file under **Import SAML metadata**. In the XML file, write any `&` in the URL as `&amp;`.
+If you configure the app by importing service provider (SP) metadata, save the example below as `risingwave-cloud-sp.xml`. Replace `entityID` with the Cloud **Entity ID** and `Location` with the full **ACS URL**, then upload the file under **Import SAML metadata**. In the XML file, write any `&` in the URL as `&amp;`.
 
 ```xml
 <EntityDescriptor xmlns="urn:oasis:names:tc:SAML:2.0:metadata"
@@ -147,15 +150,15 @@ If you configure the app by importing service provider (SP) metadata, save the e
 
 ## Logging in with SSO
 
-Once SSO is configured for your organization, all users can log in to RisingWave Cloud using their work email addresses and SSO credentials.
+Once SSO is enabled, members of your RisingWave Cloud organization can log in with their work email addresses and SSO credentials. RisingWave Cloud uses the email you enter to look up your organization membership and select the SSO connection.
 
 **Steps:**
 
-1. On the [login](https://cloud.risingwave.com/auth/signin/) page, click **Enterprise single sign-on**.
+1. On the [login](https://cloud.risingwave.com/auth/signin/) page, click **Continue with enterprise SSO**.
 <Frame>
   <img src="/images/cloud/sso/org-sso-login-1-v2.png"/>
 </Frame>
-2. Enter your work email and click **Log in**.
+2. Enter your **Work email** and click **Continue with enterprise SSO**.
 <Frame>
   <img src="/images/cloud/sso/org-sso-login-2-v2.png"/>
 </Frame>
