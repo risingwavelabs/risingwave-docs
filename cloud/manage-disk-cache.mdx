@@ -61,6 +61,18 @@ The **Disk Cache** page shows the current cache configuration and lets you adjus
 
 ## Scale the disk cache during a cluster rescale
 
+### Basic plan
+
+On the Basic plan, disk cache is managed automatically. When you rescale the cluster's compute or standalone node, the cache size and performance tier are reset to the defaults for the target node configuration. You cannot customize these values through the console or API.
+
+Before confirming a rescale, review the current and target cache size and performance tier. Shrinking the cache can reduce the cache hit rate and affect query performance. If the preview cannot be loaded, retry before confirming the rescale.
+
+The cache follows the target compute configuration automatically, including when using the CLI or API. No separate cache confirmation is required.
+
+Changing a cluster's plan alone preserves its current cache size and performance tier, in either direction. After a change to Basic, the retained cache is read-only to customers; the next compute rescale on Basic applies the defaults for the target node configuration. After a change to Pro, the retained cache is the starting point for customization. Existing clusters are not proactively normalized.
+
+### Pro plan
+
 When you scale up your streaming nodes, the cache configuration from the previous size may no longer fit the new node shape. An undersized cache or a lower-tier disk can cause temporary performance regressions while new data is fetched from object storage.
 
 When the rescale changes the streaming node size, the rescale dialog shows a **Disk Cache Configuration** section with an **Apply recommended optimization** toggle. Enable it to resize the cache and select an appropriate performance tier in the same operation.
