@@ -7,7 +7,7 @@ description: "Let RisingWave Cloud resize your cluster's nodes automatically wit
 Autoscaling is currently in **[preview](/changelog/product-lifecycle#product-release-lifecycle)**. Commands and behavior may change before general availability.
 </Warning>
 
-Autoscaling resizes your cluster's nodes as the load changes. You set a minimum and a maximum capacity in [RWUs](/cloud/pricing#risingwave-unit-rwu), and RisingWave Cloud adds capacity when the nodes are busy and removes it when they are idle.
+Autoscaling resizes your cluster's nodes as the load changes. You set a minimum and a maximum capacity, and RisingWave Cloud adds capacity when the nodes are busy and removes it when they are idle.
 
 ## Supported node types
 
@@ -33,7 +33,7 @@ Every minute, autoscaling checks the average CPU utilization of the streaming no
 - It scales down when utilization is below about 60%, unless the smaller size would leave too little memory.
 - After a resize, it waits 5 minutes (scale-up) or 15 minutes (scale-down) before the next one.
 
-If the cluster is outside the range, for example right after you set or change the range, autoscaling first resizes it into the range.
+If the cluster is outside the range, for example right after you set or change the range, autoscaling first tries to resize it into the range. It still won't scale down if the smaller size would leave too little memory, so the cluster can stay above a lowered maximum until memory usage drops.
 
 <Warning>
 Each resize works like a [manual scale](/cloud/scale-a-project-manually): streaming jobs pause briefly while the cluster recovers, then resume.
@@ -60,13 +60,15 @@ rwc cluster autoscaling update --uuid <cluster-uuid> \
 
 Get the cluster UUID from `rwc cluster list`, and see the current node sizes in the [RisingWave Cloud dashboard](https://cloud.risingwave.com/dashboard). To change the range, run the same `update` command with new values. Commands without `--resource-group` apply to the default [resource group](/cloud/manage-resources); add the flag to any of them to manage another resource group.
 
-Set the minimum to cover your steady load and the maximum to the most you want to pay for at peak. In a BYOK environment, keep the maximum within what your node pools can schedule, or the resize fails.
+`--min-rwu` and `--max-rwu` are bounds on the total vCPUs of the resource group's streaming nodes; two 4-vCPU nodes count as 8. Billing also counts memory, so a 4-vCPU, 32 GB node counts as 4 here but is [billed as 8 RWUs](/cloud/pricing#risingwave-unit-rwu). Set the minimum to cover your steady load and the maximum to the most capacity you want at peak. In a BYOK environment, keep the maximum within what your node pools can schedule, or the resize fails.
 
 You can still scale manually while autoscaling is on. Autoscaling continues from the new size, so disable it first if you want to keep a fixed size.
 
 ### Troubleshooting
 
-If a resize fails, autoscaling stops on its own, but `status` still shows `Enabled: true`. To resume, run `rwc cluster autoscaling enable`; if autoscaling can't resume, the command reports why.
+If a resize fails, autoscaling stops on its own, but `status` still shows `Enabled: true`. To resume, run `rwc cluster autoscaling enable --uuid <cluster-uuid>`, adding `--resource-group <resource-group>` for a resource group other than the default one.
+
+`enable` resumes autoscaling, or reports why it can't. It doesn't fix what made the resize fail, though: if your BYOK node pools still can't fit the new nodes, for example, the next resize fails and autoscaling stops again.
 
 | Error message | What to do |
 |:--|:--|
