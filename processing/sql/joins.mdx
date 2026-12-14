@@ -245,7 +245,8 @@ ON s1.id = s2.id and s1.ts between s2.ts and s2.ts + INTERVAL '1' MINUTE;
 ```
 
 <Note>
-Interval join‘s state cleaning is triggered only when upstream messages arrive, and it operates at the granularity of each join key. As a result, if no messages are received for a join key, the state may still hold stale data.
+- Interval join state cleaning is triggered only when upstream messages arrive, and it operates at the granularity of each join key. As a result, if no messages are received for a join key, the state may still hold stale data.
+- **Watermark behavior**: When both inputs have watermarks on the compared columns, each inequality derives an output watermark for the larger side. For example, `s1.ts >= s2.ts` derives a watermark for `s1.ts`, while `s1.ts <= s2.ts` derives one for `s2.ts`. Other join predicates can contribute their own watermark derivations. Output watermark progress remains coordinated across the inputs.
 
 </Note>
 
@@ -334,6 +335,10 @@ You will get these results:
 
 <Note>
 Every time you update the left-hand side table, it will look up the latest data from the right-hand side table.
+</Note>
+
+<Note>
+Starting from v3.0.2, materialized views that contain process-time temporal joins support background creation. If you run `SET BACKGROUND_DDL = true` before `CREATE MATERIALIZED VIEW`, RisingWave continues the backfill in the background and can resume creation after recovery. For details, see [SET BACKGROUND_DDL](/sql/commands/sql-set-background-ddl).
 </Note>
 
 <Warning>

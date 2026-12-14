@@ -83,6 +83,12 @@ WITH (
 FROM source TABLE sqlserver_table_name;
 ```
 
+If an upstream database, schema, or table name contains a period (`.`), enclose that identifier in square brackets inside the single-quoted `TABLE` value. For example, use `TABLE 'dbo.[a.b]'` for a table named `a.b`, `TABLE '[s.x].t'` for a schema named `s.x`, or `TABLE '[my.db].dbo.[a.b]'` to include the database name. If specified, the database name must match `database.name` in the source definition.
+
+<Warning>
+A shared source cannot distinguish upstream tables whose identifier parts produce the same period-separated name. For example, do not use the same source to ingest both `TABLE '[my.db].[dbo.a].[b]'` and `TABLE '[my.db].[dbo].[a.b]'`; each RisingWave table would receive changes from both upstream tables.
+</Warning>
+
 Although SQL Server is case-insensitive in most cases, to avoid potential issues, please ensure that the case of the schema names, table names, and column names in RisingWave and SQL Server is consistent.
 
 ### Connector parameters
@@ -97,7 +103,11 @@ Unless specified otherwise, the fields listed are required. Note that the value 
 | password      | Password of the database.    |
 | database.name | Name of the database.        |
 |database.encrypt| **Optional**. Specify whether to enable SSL encryption. Currently, `trustServerCertificate` is enabled regardless of the value of `database.encrypt`. |
+| database.connect.timeout.ms | **Optional**. Connection timeout in milliseconds. No limit by default. |
+| database.command.timeout.ms | **Optional**. Timeout in milliseconds for SQL Server to respond to a query. No limit by default. |
 | sqlserver_table_name | The identifier of SQL Server table in the format of `database_name.schema_name.table_name`. |
+
+These timeouts apply to table creation and backfill, not to the change stream.
 
 <Note>
 As noted earlier, RisingWave will use the available capture instance to create a CDC table. If multiple capture instances exist, RisingWave will randomly choose one. Specifying a particular capture instance is not supported.
@@ -131,6 +141,12 @@ SELECT * FROM t2 ORDER BY v1;
 ### Debezium parameters
 
 [Debezium v2.6 connector configuration properties](https://debezium.io/documentation/reference/2.6/connectors/sqlserver.html#sqlserver-advanced-connector-configuration-properties) can also be specified under the `WITH` clause when creating a table or shared source. Add the prefix `debezium.` to the connector property you want to include.
+
+If `debezium.time.precision.mode` is not specified, RisingWave uses
+`microseconds`. Set it to `connect` only when the upstream temporal values use
+millisecond precision.
+
+RisingWave uses `string` for `debezium.decimal.handling.mode` to preserve decimal precision. Omit this property or set it to `string`; other values, including `precise` and `double`, are rejected.
 
 For instance, to skip unknown DDL statements, specify the `schema.history.internal.skip.unparseable.ddl` parameter as `debezium.schema.history.internal.skip.unparseable.ddl`.
 
