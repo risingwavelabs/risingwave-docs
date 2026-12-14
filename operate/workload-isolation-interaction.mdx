@@ -157,21 +157,23 @@ JOIN public.t2 ON t1.v1 = t2.v2;
 
 ### Cross-database materialized views
 
-When you create a materialized view that reads from a table or materialized view in another database, RisingWave automatically creates an internal subscription for each cross-database upstream. You do not need to create or manage subscriptions for the upstream objects manually.
+In v3.1.2, create an active subscription on each upstream relation before creating a cross-database materialized view. For example, after creating `t1` in `d1`, run `CREATE SUBSCRIPTION sub FROM t1 WITH (retention = '1D');` in `d1`. Keep the subscription active and choose a retention period long enough to cover downstream downtime.
+
+The following automatic behavior requires a build with [PR #27195](https://github.com/risingwavelabs/risingwave/pull/27195). When you create a materialized view that reads from a table or materialized view in another database, RisingWave automatically creates an internal subscription for each cross-database upstream. You do not need to create or manage subscriptions for the upstream objects manually.
 
 These internal subscriptions have no fixed retention window. RisingWave retains each upstream changelog according to the downstream executors' progress, so recovery and backfill can catch up after the downstream database has been unavailable. Internal subscriptions do not appear in user-facing subscription operations or system catalog output, and RisingWave removes them when the downstream job is dropped.
 
 For example, create the upstream table in `d1`:
 
 ```sql
-\c d1;
+\c d1
 CREATE TABLE t1 (v1 INT);
 ```
 
 Then create an MV in `d2` that reads directly from the remote table. No `CREATE SUBSCRIPTION` statement is required:
 
 ```sql
-\c d2;
+\c d2
 CREATE MATERIALIZED VIEW mv1 AS SELECT * FROM d1.public.t1;
 ```
 
