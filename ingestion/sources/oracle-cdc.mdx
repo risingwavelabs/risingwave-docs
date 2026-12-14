@@ -111,4 +111,9 @@ FROM oracle_source TABLE 'APP.ORDERS';
 - Automatic schema change is not supported.
 - Committed changes are delivered, but changes from one Oracle transaction are not guaranteed to become visible atomically downstream.
 - `LONG`, `LONG RAW`, `UROWID`, Oracle 23 `BOOLEAN`, and `XMLTYPE` columns are not supported.
+- RisingWave ingests an Oracle `NUMBER` column as an integer type or as `DECIMAL`, which holds 28 digits, while an Oracle `NUMBER` holds up to 38 digits. As a result:
+  - A `NUMBER(p,s)` column that can hold more than 28 integer digits (`p - s > 28`), such as `NUMBER(38,0)`, is not supported, and `CREATE TABLE` rejects it. To ingest the other columns of the table, declare them explicitly and leave this column out.
+  - A `NUMBER` column declared without a precision, such as `NUMBER` or `INTEGER`, is accepted. If one of its values has more than 28 integer digits, the backfill fails on that row and cannot finish.
+
+  We recommend that you always declare `p` and `s` for `NUMBER` columns in Oracle, with `p - s` at most 28. RisingWave can then check the range when you create the table, instead of failing during the backfill.
 - If `debezium.time.precision.mode = 'connect'`, a `TIMESTAMP` primary key with fractional precision greater than 3 is not supported. Omit this option to use the default microsecond precision.
