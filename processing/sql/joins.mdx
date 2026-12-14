@@ -259,8 +259,8 @@ An append-only temporal join is often used to widen a fact table. Its advantage 
 
 ```sql Syntax
 SELECT ... FROM <table_expression> [AS <alias>]
-[ BROADCAST ] [ LEFT | INNER ] JOIN <table_expression> FOR SYSTEM_TIME AS OF PROCTIME() [AS <alias>]
-ON <join_conditions>;
+  [ BROADCAST ] [ LEFT | INNER ] JOIN <table_expression> FOR SYSTEM_TIME AS OF PROCTIME() [AS <alias>]
+    ON <join_conditions>;
 ```
 
 <Note>
@@ -271,7 +271,7 @@ ON <join_conditions>;
 - The join condition must include the key columns that form the distribution key of the lookup table (right table expression).
 - Use `DESCRIBE <table_name>` to view the table's key information.
 - You can create an index on the lookup table to facilitate the temporal join if the required key columns are not part of the primary key.
-- You can add `BROADCAST` before `JOIN` or `LEFT JOIN` to preserve the left-side distribution and broadcast lookup-table changes to each temporal join actor. This can reduce actor hot spots when lookup keys are skewed.
+- Add `BROADCAST` before `JOIN` or `LEFT JOIN` to send lookup-table changes to every temporal join actor. RisingWave repartitions the left input by its stream key unless the input uses singleton distribution. This can reduce hot spots when lookup keys are skewed, but replicating lookup data can increase network and memory usage.
 - `BROADCAST` temporal joins only support equality-based `INNER` and `LEFT` joins.
 
 </Note>
