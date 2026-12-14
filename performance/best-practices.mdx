@@ -55,6 +55,66 @@ You can checkout the following pages for more details on SQL optimization:
 - [Serving/Batch SQL Optimization](/performance/serving-optimizations)
 - [Streaming SQL Optimization](/performance/streaming-optimizations)
 
+### Tune the streaming OverWindow cache
+
+The `streaming_over_window_cache_policy` session parameter controls how much of each partition a streaming OverWindow operator keeps in memory. The default is `full`.
+
+| Policy | Cached scope and state reads | Best suited for | Tradeoffs |
+| :--- | :--- | :--- | :--- |
+| `full` | Loads and caches the entire partition when it is first touched after a cache miss or eviction. | Small partitions, updates spread across historical order keys, or workloads without access locality. | Has the highest cache warm-up cost and memory footprint for large partitions, but avoids range-read churn within a cached partition. |
+| `recent` | Loads the affected range with nearby rows prefetched, then retains the recently accessed range across barriers. | Large partitions with bounded frames and updates concentrated near each other, commonly near the newest order keys. | Usually uses less memory and reads less historical state than `full`. Updates that jump between distant positions can cause repeated range reads. |
+| `recent_first_n` | Retains a fixed-size slice beginning near the first key of the recently accessed range, including a small buffer before that key. `N` is an internal, non-configurable limit of approximately 1,024 cache entries. | Specialized workloads whose useful cache range begins near the first recently accessed key. | Can repeatedly read entries near the other end of a wide or shifting accessed range. |
+| `recent_last_n` | Retains a fixed-size slice ending near the last key of the recently accessed range, including a small buffer after that key. `N` is an internal, non-configurable limit of approximately 1,024 cache entries. | Specialized workloads whose useful cache range ends near the last recently accessed key. | Can repeatedly read entries near the other end of a wide or shifting accessed range. |
+
+If any window function in the operator has an unbounded frame boundary, RisingWave always uses `full`, regardless of the configured policy.
+
+Consider `recent` when all of the following conditions apply:
+
+- All window frames are bounded.
+- Individual partitions have large histories.
+- Each update needs only a small neighboring range.
+- Updates have locality, commonly near the newest order keys.
+- Historical state reads, CPU usage, or cache memory are an observed bottleneck.
+
+Set the policy in the same session before creating a new streaming job. The new job captures the session override:
+
+```sql
+SHOW streaming_over_window_cache_policy;
+
+SET streaming_over_window_cache_policy = 'recent';
+
+CREATE MATERIALIZED VIEW bounded_window_mv AS
+SELECT
+    partition_key,
+    event_time,
+    SUM(value) OVER (
+        PARTITION BY partition_key
+        ORDER BY event_time
+        ROWS BETWEEN 100 PRECEDING AND CURRENT ROW
+    ) AS rolling_sum
+FROM source_table;
+
+SET streaming_over_window_cache_policy = DEFAULT;
+```
+
+Changing the session parameter later does not modify existing jobs. To change an existing materialized view, set its per-job configuration override, then run `RECOVER` for the change to take effect:
+
+```sql
+ALTER MATERIALIZED VIEW bounded_window_mv SET CONFIG (
+    streaming.developer.over_window_cache_policy = 'recent'
+);
+
+RECOVER;
+```
+
+`RECOVER` interrupts streaming processing, so plan this change accordingly. To remove the per-job override and inherit the compute-node configuration, use `ALTER MATERIALIZED VIEW ... RESET CONFIG`, followed by `RECOVER`. For details, see [RECOVER](/sql/commands/sql-recover).
+
+Before and after changing the policy, compare the OverWindow partition range-cache entry count, range-cache misses and lookups, state-store reads, CPU and memory usage, and streaming throughput. The relevant Prometheus range-cache metrics are `stream_over_window_range_cache_entry_count`, `stream_over_window_range_cache_left_miss_count`, `stream_over_window_range_cache_right_miss_count`, and `stream_over_window_range_cache_lookup_count`. For general cache and resource monitoring, see [Monitoring and metrics](/performance/metrics).
+
+Watch for repeated range misses when updates lack locality. If extra range reads outweigh the smaller cache, set the job override back to `full` and run `RECOVER` again.
+
+The cache policy only controls in-memory retention. It does not delete historical rows from the durable state table. Watermark-driven state cleaning is a separate optimization and applies only when the optimizer determines that cleaning is safe, such as eligible append-only inputs with bounded `ROWS` frames.
+
 ## Backfilling optimization
 Backfilling refers to the operation where a query processes all existing or historical data.
 
