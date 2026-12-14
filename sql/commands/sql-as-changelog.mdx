@@ -21,6 +21,8 @@ SELECT ... FROM table_name;
 
 This uses common table expression (CTE) syntax within `CREATE MATERIALIZED VIEW` or `CREATE SINK`. It exposes changes from the source relation as rows with metadata columns. The optional `KEY` clause enables keyed changelogs; omit it to retain the existing per-change behavior.
 
+The `DISTRIBUTED BY` clause requires a build that includes [PR #27758](https://github.com/risingwavelabs/risingwave/pull/27758). This change is unavailable in RisingWave v3.1.2.
+
 The optional `DISTRIBUTED BY` clause specifies the source columns that determine the virtual node encoded in each generated `_changelog_row_id`. Rows with the same values in these columns use the same virtual node. You can use `DISTRIBUTED BY` with or without `KEY`. When both clauses are present, `DISTRIBUTED BY` must follow `KEY`, and its columns must be a subset of the `KEY` columns.
 
 ```sql
