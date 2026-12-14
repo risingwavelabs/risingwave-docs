@@ -176,7 +176,7 @@ This role is used by the person or CI/CD pipeline running the BYOK8s setup comma
 
 **B. CloudAgent IAM (service context)**
 
-This role is assumed by CloudAgent via [IRSA](https://docs.aws.amazon.com/eks/latest/userguide/iam-roles-for-service-accounts.html). CloudAgent needs access to both the data store bucket (for cluster state operations) and the [Terraform state backend](#5-terraform-state-backend) (S3 bucket plus DynamoDB lock table) that it uses to manage in-cluster resources. Minimum permissions:
+This role is assumed by CloudAgent via [IRSA](https://docs.aws.amazon.com/eks/latest/userguide/iam-roles-for-service-accounts.html). CloudAgent needs access to the data store bucket for cluster state operations, the heap store bucket to list and retrieve heap profiles, and the [Terraform state backend](#5-terraform-state-backend) (S3 bucket plus DynamoDB lock table) to manage in-cluster resources. Minimum permissions:
 
 ```json
 {
@@ -190,6 +190,18 @@ This role is assumed by CloudAgent via [IRSA](https://docs.aws.amazon.com/eks/la
                 "arn:aws:s3:::$DATA_STORE_BUCKET",
                 "arn:aws:s3:::$DATA_STORE_BUCKET/*"
             ]
+        },
+        {
+            "Sid": "ListHeapProfiles",
+            "Effect": "Allow",
+            "Action": "s3:ListBucket",
+            "Resource": "arn:aws:s3:::$HEAP_STORE_BUCKET"
+        },
+        {
+            "Sid": "ReadHeapProfiles",
+            "Effect": "Allow",
+            "Action": "s3:GetObject",
+            "Resource": "arn:aws:s3:::$HEAP_STORE_BUCKET/heap/*"
         },
         {
             "Sid": "TerraformStateBucket",
@@ -210,7 +222,7 @@ This role is assumed by CloudAgent via [IRSA](https://docs.aws.amazon.com/eks/la
 }
 ```
 
-Where `$TFSTATE_BUCKET` and `$TFLOCK_TABLE` correspond to the S3 bucket and DynamoDB table provisioned in [Terraform state backend](#5-terraform-state-backend).
+Where `$HEAP_STORE_BUCKET` is the dedicated heap bucket, and `$TFSTATE_BUCKET` and `$TFLOCK_TABLE` correspond to the S3 bucket and DynamoDB table provisioned in [Terraform state backend](#5-terraform-state-backend). If the heap bucket uses SSE-KMS, also grant CloudAgent `kms:Decrypt` on its KMS key and allow the role in the key policy. Bucket policies and network endpoint policies must also permit this access.
 
 **C. Loki IAM (service context)**
 
@@ -272,7 +284,7 @@ Grant the driver access to the dedicated heap bucket:
 }
 ```
 
-Heap mounts use the driver’s identity, so they require no heap permissions on the RisingWave cluster IAM role or CloudAgent IAM role. The driver does not need object-delete permission for this setup; S3 lifecycle rules handle retention. If you use SSE-KMS instead of SSE-S3, also grant the driver `kms:GenerateDataKey` and `kms:Decrypt` on the bucket’s KMS key and allow that role in the key policy. Bucket policies and network endpoint policies must also permit the driver’s access.
+Heap mounts use the driver’s identity, so the RisingWave cluster IAM role does not need heap-bucket permissions. CloudAgent uses its own role to list and retrieve heap profiles, as described above. The driver does not need object-delete permission for this setup; S3 lifecycle rules handle retention. If you use SSE-KMS instead of SSE-S3, also grant the driver `kms:GenerateDataKey` and `kms:Decrypt` on the bucket’s KMS key and allow that role in the key policy. Bucket policies and network endpoint policies must also permit the driver’s access.
 
 </Tab>
 <Tab title="GCP">

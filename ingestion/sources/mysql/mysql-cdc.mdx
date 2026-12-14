@@ -62,6 +62,7 @@ Use the these parameters when creating a shared source for MySQL CDC.
 | `table.name`             | Name of the table that you want to ingest data from.                                                                                                                                                                                                                                                                                                                                |
 | `server.id`              | Required if creating a shared source. A numeric ID of the database client. It must be unique across all database processes that are running in the MySQL cluster. If not specified, RisingWave will generate a random ID.                                                                                                                                                             |
 | `auto.schema.change`     | **Optional**. Specify whether you want to enable replicating MySQL table schema change. Set `auto.schema.change = 'true'` to enable it. The value must be a plaintext Boolean; you cannot provide it as a secret.                                                                                                                                                                  |
+| `transactional`          | **Optional**. Whether RisingWave uses transaction metadata to try to keep all rows from one upstream transaction in a single chunk. The default is `true` for a shared source. Set to `false` to disable transaction metadata. This grouping is best effort: transactions with more than 4,096 rows or rate-limited sources can still be split across chunks. The value must be a plaintext Boolean; you cannot provide it as a secret. |
 | `ssl.mode`               | **Optional**. The `ssl.mode` parameter determines the level of SSL/TLS encryption for secure communication with MySQL. Accepted values are `disabled`, `preferred`, and `required`. The default value is `disabled`. When set to `required`, it enforces TLS for establishing a connection.                                                                                              |
 
 Use these parameters when creating a table from a shared source.
@@ -71,24 +72,6 @@ Use these parameters when creating a table from a shared source.
 | snapshot             | **Optional**. If false, CDC backfill will be disabled and only upstream events that have occurred after the creation of the table will be consumed. This option can only be applied for tables created from a shared source. |
 | snapshot.interval    | **Optional**. Specifies the barrier interval for buffering upstream events. The default value is 1.                                                                                                                          |
 | snapshot.batch_size | **Optional**. Specifies the batch size of a snapshot read query from the upstream table. The default value is 1000.                                                                                                          |
-| backfill.parallelism | **Optional**. Controls the parallelism of CDC table backfill. When set to a value greater than 0, enables parallelized CDC backfill. The default value is `0` (disabled).                                                                                         |
-| backfill_num_rows_per_split | **Optional**. Specifies number of rows per split for parallelized CDC backfill. Only effective when `backfill.parallelism > 0`. The default value is `100000`.                                                                                                  |
-| backfill_as_even_splits | **Optional**. Whether to create even splits for parallelized CDC backfill. Only effective when `backfill.parallelism > 0`. The default value is `true`.                                                                                             |
-
-For large tables, you can significantly speed up the initial data load by enabling parallelized backfill. Configure this feature using the `backfill.parallelism`, `backfill_num_rows_per_split`, and `backfill_as_even_splits` parameters.
-
-```sql
-CREATE TABLE large_table (
-  id integer primary key,
-  data varchar
-)
-WITH (
-  backfill.parallelism = '4',
-  backfill.num_rows_per_split = '50000',
-  backfill.as_even_splits = 'true'
-)
-FROM mysql_db TABLE 'public.large_table';
-```
 
 ## Debezium parameters
 
