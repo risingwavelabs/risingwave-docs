@@ -106,6 +106,17 @@ RisingWave now supports the following configurations:
 | snapshot\_backfill\_finish\_max\_lagged\_barriers | 100 | The maximum number of lagged barriers allowed before a snapshot backfill job can merge into the database graph. Lower values reduce the allowed backlog before merge; higher values let backfill jobs merge sooner. |
 | unsafe\_enable\_strict\_consistency | true    | Control the strictness of stream consistency. When set to false, data inconsistency like double-insertion or double-deletion with the same primary keys will be tolerated. |
 
+### HTTP/2 stream window for streaming exchange
+
+Set `stream_window_size` in the `[streaming.developer.compute_client_config]` section to configure the initial receive window, in bytes, for each HTTP/2 stream used by streaming exchange clients.
+
+```toml
+[streaming.developer.compute_client_config]
+stream_window_size = 33554432
+```
+
+The default is `33554432` bytes (32 MiB). Valid values range from `1` through `2147483647` bytes.
+
 ### State table memory preload
 
 <Note>
