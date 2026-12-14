@@ -16,6 +16,8 @@ Use the [RisingWave metrics reference](https://github.com/risingwavelabs/risingw
 
 ### Actor IDs and metric levels
 
+The metric aggregation behavior below requires a build that includes [PR #26950](https://github.com/risingwavelabs/risingwave/pull/26950). This change is unavailable in RisingWave v3.1.2.
+
 The default server metric level is `Info`. At the `Info` and `Critical` levels, compute-node and meta-node metrics replace `actor_id` values with an empty string to reduce Prometheus series cardinality. At `Debug`, actor-level diagnostic metrics retain their actual actor IDs. The `actor_info` metric is the only exception: it retains actor IDs at every enabled metric level because dashboards use it to locate and count actors.
 
 When actor series are combined, gauges for counts and sizes report the sum of live actor contributions. Progress gauges, such as epochs and message IDs, report the minimum live value. These aggregates are node-local, so Prometheus queries must still aggregate across compute nodes.
