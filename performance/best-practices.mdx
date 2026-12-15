@@ -57,7 +57,9 @@ You can checkout the following pages for more details on SQL optimization:
 
 ### Tune the streaming OverWindow cache
 
-The `streaming_over_window_cache_policy` session parameter controls how much of each partition a streaming OverWindow operator keeps in memory. By default, the session leaves this setting unset. New jobs inherit `streaming.developer.over_window_cache_policy` from the compute node unless you set a session override. The compute-node default is `full`.
+The `streaming_over_window_cache_policy` session parameter controls how much of each partition a streaming `OverWindow` operator keeps in memory. It applies to windows that emit on update. [`EMIT ON WINDOW CLOSE`](/processing/emit-on-window-close) uses a separate operator.
+
+By default, `SHOW streaming_over_window_cache_policy` returns an empty value. New jobs inherit `streaming.developer.over_window_cache_policy` from the compute node unless you set a session override. The compute-node default is `full`.
 
 | Policy | Cached scope and state reads | Best suited for | Tradeoffs |
 | :--- | :--- | :--- | :--- |
@@ -68,15 +70,13 @@ The `streaming_over_window_cache_policy` session parameter controls how much of 
 
 If any window function in the operator has an unbounded frame boundary, RisingWave always uses `full`, regardless of the configured policy.
 
-Consider `recent` when all of the following conditions apply:
+Consider `recent` when historical reads, CPU usage, or cache memory limit throughput and all frames are bounded. It works best when partitions have long histories but updates touch only a small range of nearby keys, such as the newest events.
 
-- All window frames are bounded.
-- Individual partitions have large histories.
-- Each update needs only a small neighboring range.
-- Updates have locality, commonly near the newest order keys.
-- Historical state reads, CPU usage, or cache memory are an observed bottleneck.
+`recent` sets no fixed memory limit. At each barrier, the operator retains the range between the smallest and largest keys accessed in each touched partition, plus nearby rows. Updates far apart in the same partition between two barriers can keep a large range in memory.
 
-Set the policy in the same session before creating a new streaming job. The new job captures the session override:
+#### Configure a new materialized view
+
+Set the policy in the same session before creating the view. Resetting the session parameter afterward leaves the view's override in place.
 
 ```sql
 SHOW streaming_over_window_cache_policy;
@@ -97,7 +97,24 @@ FROM source_table;
 SET streaming_over_window_cache_policy = DEFAULT;
 ```
 
-Changing the session parameter later does not modify existing jobs. To change an existing materialized view, set its per-job configuration override, then run `RECOVER` for the change to take effect:
+#### Change an existing materialized view
+
+Check the saved override before changing it so you can restore it later. If your job has no row for this key, it has no explicit override. The effective policy also depends on the window frame and execution plan.
+
+```sql
+SELECT id, name, key, value
+FROM rw_catalog.rw_streaming_job_config
+WHERE name = 'bounded_window_mv'
+  AND key = 'streaming.developer.over_window_cache_policy';
+```
+
+Jobs created before RisingWave v2.8 may still have a cache policy stored in the execution plan. That policy takes precedence over the job override, even after an upgrade and recovery.
+
+<Warning>
+  The override applies to one job. [`RECOVER`](/sql/commands/sql-recover) requires superuser privileges and interrupts streaming jobs across the cluster. Schedule a maintenance window for the change or rollback.
+</Warning>
+
+For example, to switch an existing view from `full` to `recent`, set the job override and run `RECOVER`. Skip this step if you created the view with `recent` above.
 
 ```sql
 ALTER MATERIALIZED VIEW bounded_window_mv SET CONFIG (
@@ -107,11 +124,22 @@ ALTER MATERIALIZED VIEW bounded_window_mv SET CONFIG (
 RECOVER;
 ```
 
-`RECOVER` interrupts streaming processing, so plan this change accordingly. To remove the per-job override and inherit the compute-node configuration, use `ALTER MATERIALIZED VIEW ... RESET CONFIG`, followed by `RECOVER`. For details, see [RECOVER](/sql/commands/sql-recover).
+#### Verify the change and roll back if needed
 
-Before and after changing the policy, compare the OverWindow partition range-cache entry count, range-cache misses and lookups, state-store reads, CPU and memory usage, and streaming throughput. The relevant Prometheus range-cache metrics are `stream_over_window_range_cache_entry_count`, `stream_over_window_range_cache_left_miss_count`, `stream_over_window_range_cache_right_miss_count`, and `stream_over_window_range_cache_lookup_count`. For general cache and resource monitoring, see [Monitoring and metrics](/performance/metrics).
+Compare state-store reads, CPU, memory, and streaming throughput under similar workloads before and after the change. Use these [Prometheus metrics](/performance/metrics) to distinguish partition reloads from range extensions.
 
-Watch for repeated range misses when updates lack locality. If extra range reads outweigh the smaller cache, set the job override back to `full` and run `RECOVER` again.
+- For the **partition cache**, compare the rates of `stream_over_window_cache_miss_count` and `stream_over_window_cache_lookup_count`. With `full`, a miss can reload an entire partition even when range misses are low.
+- For the **range cache**, track `stream_over_window_range_cache_entry_count` and compare the rates of `stream_over_window_range_cache_left_miss_count` and `stream_over_window_range_cache_right_miss_count` with `stream_over_window_range_cache_lookup_count`. Frequent extensions can increase state-store reads.
+
+If extra reads outweigh the memory savings, restore the previous override with `SET CONFIG` and run `RECOVER`. If the view previously inherited its policy, remove the override instead and run `RECOVER` as shown below.
+
+```sql
+ALTER MATERIALIZED VIEW bounded_window_mv RESET CONFIG (
+    streaming.developer.over_window_cache_policy
+);
+
+RECOVER;
+```
 
 The cache policy only controls in-memory retention. It does not delete historical rows from the durable state table. Watermark-driven state cleaning is a separate optimization and applies only when the optimizer determines that cleaning is safe, such as eligible append-only inputs with bounded `ROWS` frames.
 
