@@ -221,7 +221,7 @@ ON s1.id = s2.id and s1.window_start = s2.window_start;
 ```
 
 <Note>
-For an equality join, RisingWave aligns the two input watermarks on each join key that has a watermark on both sides. The aligned watermark follows the slower input. Only the first eligible key in the join plan drives state cleanup on both sides. In the example above, each input defines a watermark on `ts`. The tumbling windows derive watermarks for `window_start`, the time-based join key.
+If both inputs have a watermark on an equality join key, RisingWave cleans up join state on both sides based on the slower watermark. If one input falls behind, state on both sides is kept until it catches up.
 </Note>
 
 ## Interval joins
@@ -249,7 +249,7 @@ ON s1.id = s2.id and s1.ts between s2.ts and s2.ts + INTERVAL '1' MINUTE;
 ```
 
 <Note>
-- Interval join state cleaning is triggered only when upstream messages arrive, and it operates at the granularity of each join key. As a result, if no messages are received for a join key, the state may still hold stale data.
+- For interval joins created in v3.0.0 or later, state below the watermark is removed during compaction, so cleanup isn't immediate. It doesn't depend on new messages for the same join key.
 - **Watermark behavior**: When both inputs have watermarks on the compared columns, each inequality derives an output watermark for the larger side. For example, `s1.ts >= s2.ts` derives a watermark for `s1.ts`, while `s1.ts <= s2.ts` derives one for `s2.ts`. Other join predicates can contribute their own watermark derivations. Output watermark progress remains coordinated across the inputs.
 
 </Note>
