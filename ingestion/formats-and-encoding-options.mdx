@@ -12,8 +12,6 @@ When connecting to a data source, you specify how the data is formatted and enco
     *   `PLAIN`: Standard formats like JSON, Avro, Protobuf, CSV, Bytes, or Parquet.
     *   `UPSERT`: A stream of updates and deletes (key-value pairs), typically from Kafka.
     *   `DEBEZIUM`: The Debezium change data capture (CDC) format.
-    *   `MAXWELL`: The Maxwell CDC format.
-    *   `CANAL`: The Canal CDC format (TiCDC dialect).
     *   `DEBEZIUM_MONGO`: The Debezium CDC format for MongoDB.
 
 *   **`ENCODE`:** Specifies the specific data encoding. Options:
@@ -37,8 +35,6 @@ When connecting to a data source, you specify how the data is formatted and enco
 | `DEBEZIUM`      | `AVRO`      | Debezium-formatted Avro (requires schema registry).              |
 | `PLAIN`         | `PROTOBUF`  | Standard Protobuf data (requires schema location/registry).      |
 | `DEBEZIUM`      | `JSON`      | Debezium-formatted JSON data.                                   |
-| `MAXWELL`      | `JSON`      | Maxwell-formatted JSON data.                                     |
-| `CANAL`        | `JSON`      | Canal-formatted JSON data.                                      |
 | `DEBEZIUM_MONGO` | `JSON`      | Debezium-formatted JSON data for MongoDB.                         |
 | `PLAIN`         | `CSV`      | Comma-Separated Values.                                             |
 | `PLAIN`         | `BYTES`      | Raw byte stream.                                                 |
@@ -118,24 +114,6 @@ When loading data from MongoDB via Kafka topics in Debezium Mongo JSON format, t
 
 ```sql
 FORMAT DEBEZIUM_MONGO
-ENCODE JSON
-```
-
-### `MAXWELL JSON`
-
-For Maxwell CDC data. Define the schema directly.
-
-```sql label="Syntax"       
-FORMAT MAXWELL
-ENCODE JSON
-```
-
-### `CANAL JSON`
-
-For Canal CDC data (TiCDC dialect). Define the schema directly.
-
-```sql label="Syntax"
-FORMAT CANAL
 ENCODE JSON
 ```
 
@@ -265,7 +243,9 @@ When using a file source to read Parquet files, the schema must be defined accor
 | `timestamp(_, None)`    | timestamp    |
 
 <Note>
-Parquet sources require case-sensitive column names. However, PostgreSQL converts unquoted column names to lowercase by default. To preserve case sensitivity when defining the schema, use double quotes around column names.
+By default, column names are case-sensitive. RisingWave converts unquoted names to lowercase, so use double quotes for names that contain uppercase letters, such as `"ID"`.
+
+To ignore case instead, set `parquet.case_insensitive = 'true'` in the `WITH` clause. Exact matches are used first. If a column has no exact match and several names differ only in case, it is filled with `NULL`.
 </Note>
 
 ## Parameter reference
@@ -326,7 +306,4 @@ You can set this parameter for these three combinations:
 - `FORMAT UPSERT ENCODE JSON`
 - `FORMAT DEBEZIUM ENCODE JSON`
 
-You cannot set this parameter for these three combinations:
-- `FORMAT DEBEZIUM_MONGO ENCODE JSON`
-- `FORMAT MAXWELL ENCODE JSON`
-- `FORMAT CANAL ENCODE JSON`
+You cannot set this parameter for `FORMAT DEBEZIUM_MONGO ENCODE JSON`.
