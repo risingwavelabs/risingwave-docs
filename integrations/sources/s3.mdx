@@ -41,7 +41,7 @@ For CSV data, specify the delimiter in the `delimiter` option in `ENCODE propert
 
 | Field                 | Notes                                                                                                                                                                                                                                                                                                                                     |
 | :-------------------- | :---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `connector`             | **Required**. Support the s3 connector only.                                                                                                                                                                                                                                                                                                  |
+| `connector`             | **Required**. Must be `s3`.                                                                                                                                                                                                                                                                                                  |
 | `s3.region_name`       | **Required**. The service region.                                                                                                                                                                                                                                                                                                             |
 | `s3.bucket_name`       | **Required**. The name of the bucket the data source is stored in.                                                                                                                                                                                                                                                                            |
 | `s3.credentials.access` | **Conditional**. Your AWS access key ID. Required if `enable_config_load` is `false` or not set.                                                                                                                                                               |
@@ -52,6 +52,7 @@ For CSV data, specify the delimiter in the `delimiter` option in `ENCODE propert
 | `match_pattern`        | **Conditional**. This field is used to find object keys in `s3.bucket_name` that match the given pattern. Standard Unix-style [glob](https://en.wikipedia.org/wiki/Glob%5F%28programming%29) syntax is supported. A typical usage follows the `prefix/*.suffix` pattern. For example, `your_directory/*.parquet` matches all Parquet files under `your_directory/`. If `match_pattern` does not contain `/`, the scan runs from the container root. |
 | `s3.assume_role`       | **Optional**. Specifies the ARN of an IAM role to assume when accessing S3\. It allows temporary, secure access to S3 resources without sharing long-term credentials.                                                                                                                                                                        |
 | `refresh.interval.sec`       | **Optional**. Configure the time interval between operations of listing files. It determines the delay in discovering new files, with a default value of 60 seconds.                                                                                                                                                                        |
+| `parquet.case_insensitive`       | **Optional**. For Parquet files only. Set to `true` to ignore case when matching column names, for example, `id` in the table and `ID` in the file. Default is `false`. See [Parquet handling](/ingestion/formats-and-encoding-options#parquet-handling).                                                                                                                                                                        |
 
 <Note>
 In RisingWave Cloud, the default AWS credential provider chain is disabled. Provide `s3.credentials.access` and `s3.credentials.secret` (or use a supported assume-role setup). These credentials cannot be omitted. The `enable_config_load` option is supported only in self-hosted deployments.
@@ -149,7 +150,7 @@ CREATE TABLE s(
     age int
 )
 WITH (
-    connector = 's3_v2',
+    connector = 's3',
     match_pattern = '*.parquet',
     s3.region_name = 'ap-southeast-2',
     s3.bucket_name = 'example-s3-source',
@@ -158,6 +159,8 @@ WITH (
 ) FORMAT PLAIN ENCODE PARQUET;
 
 ```
+
+If column names in the file contain uppercase letters, such as `ID` and `Name`, add `parquet.case_insensitive = 'true'` to the `WITH` clause.
   </Tab>
 </Tabs>
 
