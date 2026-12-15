@@ -220,6 +220,10 @@ JOIN TUMBLE(s2, ts, interval '1' MINUTE)
 ON s1.id = s2.id and s1.window_start = s2.window_start;
 ```
 
+<Note>
+RisingWave cleans up join state based on the slower of the two watermarks. If one input falls behind, state on both sides is kept until it catches up.
+</Note>
+
 ## Interval joins
 
 Window joins require that the two sources have the same window type and window size. This requirement can be too strict in some scenarios. If you want to join two sources that have some time offset, you can create an interval join by specifying an accepted interval range based on watermarks.
@@ -245,7 +249,7 @@ ON s1.id = s2.id and s1.ts between s2.ts and s2.ts + INTERVAL '1' MINUTE;
 ```
 
 <Note>
-- Interval join state cleaning is triggered only when upstream messages arrive, and it operates at the granularity of each join key. As a result, if no messages are received for a join key, the state may still hold stale data.
+- Join state that falls below the watermark is removed during compaction, so cleanup isn't immediate.
 - **Watermark behavior**: When both inputs have watermarks on the compared columns, each inequality derives an output watermark for the larger side. For example, `s1.ts >= s2.ts` derives a watermark for `s1.ts`, while `s1.ts <= s2.ts` derives one for `s2.ts`. Other join predicates can contribute their own watermark derivations. Output watermark progress remains coordinated across the inputs.
 
 </Note>
