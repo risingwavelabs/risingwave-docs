@@ -19,13 +19,14 @@ This [release candidate](https://github.com/risingwavelabs/risingwave/releases/t
 
 - If you use `broadcast` as a bare table alias immediately before a join, write `AS broadcast` or quote the alias as `"broadcast"`. The parser now recognizes `BROADCAST` as a join modifier. [#26932](https://github.com/risingwavelabs/risingwave/pull/26932)
 - Check your license before creating Iceberg sinks with `enable_pk_index = 'true'` or Turbopuffer sinks. These require the `IcebergSinkWithPkIndex` and `TurbopufferSink` features, respectively. Iceberg sinks without a primary key index are unaffected by this license change. [#27970](https://github.com/risingwavelabs/risingwave/pull/27970) [#27939](https://github.com/risingwavelabs/risingwave/pull/27939)
+- Iceberg sinks with `enable_pk_index = 'true'` require snapshot backfill and do not support `auto.schema.change = 'true'`. [#27729](https://github.com/risingwavelabs/risingwave/pull/27729)
 - Retune any nonzero `streaming.developer.project_expr_inflight_request_concurrency` value previously sized in chunks. The setting now limits visible rows in flight per asynchronous projection executor. The default of `0` leaves the row count unlimited. [#27785](https://github.com/risingwavelabs/risingwave/pull/27785)
 - Watermark filters now drop rows with a null event time. Operators using `EMIT ON WINDOW CLOSE` skip rows whose watermark column is null. Check nullable timestamps before relying on these rows in window results. [#28448](https://github.com/risingwavelabs/risingwave/pull/28448)
 - Fixes a race that could drop concurrent writes when arrangement backfill finished just before a barrier. Upgrading does not restore missing rows. Compare affected indexes and materialized views with their upstream data and recreate them if rows are missing. [#27532](https://github.com/risingwavelabs/risingwave/pull/27532)
 
 ## SQL and streaming
 
-- Use `MATCH_RECOGNIZE` to find sequences of events within each partition of an append-only stream. A watermark on the ordering column lets RisingWave buffer out-of-order events and evaluate patterns in event-time order. [#26584](https://github.com/risingwavelabs/risingwave/pull/26584)
+- Use `MATCH_RECOGNIZE` to find sequences of events within each partition of an append-only stream. Streaming queries require a `PARTITION BY` clause and a watermark on the first `ORDER BY` column. RisingWave buffers out-of-order events and evaluates patterns as the watermark advances. [#26584](https://github.com/risingwavelabs/risingwave/pull/26584)
 - Cross-database materialized views now create implicit subscriptions and retain upstream changes based on downstream progress. You no longer need to create a subscription manually for each dependency. [#27195](https://github.com/risingwavelabs/risingwave/pull/27195)
 - Use a `BROADCAST` process-time temporal join to spread work across workers when many input rows share a join key. [#26932](https://github.com/risingwavelabs/risingwave/pull/26932)
 - For `RANGE` and `SESSION` windows with `EMIT ON WINDOW CLOSE`, a watermark can now close the last window even if no more rows arrive for that partition. [#27471](https://github.com/risingwavelabs/risingwave/pull/27471)
@@ -40,6 +41,7 @@ This [release candidate](https://github.com/risingwavelabs/risingwave/releases/t
 - Choose the top-level columns to ingest in the column list of `CREATE SOURCE` or `CREATE TABLE`. Omit a column type to infer it from Iceberg or supply a type to validate it against the upstream schema. [#28086](https://github.com/risingwavelabs/risingwave/pull/28086)
 - Batch queries on append-only Iceberg engine tables now include pending inserts from the sink log store before the next Iceberg snapshot commit. [#26840](https://github.com/risingwavelabs/risingwave/pull/26840)
 - For merge-on-read sinks without an explicit `compaction.type`, RisingWave selects automatic compaction when licensed and full compaction otherwise. [#26831](https://github.com/risingwavelabs/risingwave/pull/26831)
+- As in v3.1.0, copy-on-write sinks select their compaction policy automatically. Omit `compaction.type` when creating or recreating a sink. Both `CREATE SINK` and `ALTER SINK` reject explicit values, including `full`. Existing sinks with a previously stored value remain compatible. [#26831](https://github.com/risingwavelabs/risingwave/pull/26831)
 
 ## Connectors and operations
 
@@ -48,7 +50,7 @@ This [release candidate](https://github.com/risingwavelabs/risingwave/releases/t
 - Improves Oracle CDC snapshot handling for large rows and wide `NUMBER` columns. [#28417](https://github.com/risingwavelabs/risingwave/pull/28417)
 - Query SQL Server directly from a batch query with the `mssql_query` table function. [#26843](https://github.com/risingwavelabs/risingwave/pull/26843)
 - Use `INCLUDE header` to read NATS message headers. HTTP sinks now support `method = 'PUT'` and still default to `POST`. [#26635](https://github.com/risingwavelabs/risingwave/pull/26635) [#26822](https://github.com/risingwavelabs/risingwave/pull/26822)
-- `REPLACE SINK` now supports exactly-once sinks, including Iceberg sinks with pending commits. [#26138](https://github.com/risingwavelabs/risingwave/pull/26138)
+- `REPLACE SINK` now supports exactly-once sinks, including Iceberg sinks with pending commits. You cannot replace an Iceberg sink with `enable_pk_index = 'true'`. [#26138](https://github.com/risingwavelabs/risingwave/pull/26138)
 - Inspect or change a node's log filters without restarting it using `risectl log get`, `risectl log set`, and `risectl log reset`. [#28012](https://github.com/risingwavelabs/risingwave/pull/28012)
 
 ## Assets
