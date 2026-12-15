@@ -8,7 +8,7 @@ Need help generating SQL? Use [Claude Code](https://claude.ai/claude-code) or [C
 
 This guide explains how to connect RisingWave to a PostgreSQL database to ingest data changes in real time using the native PostgreSQL CDC source connector.
 
-RisingWave's PostgreSQL CDC connector is compatible with any PostgreSQL-compliant database that supports logical replication, and supports **PostgreSQL versions 10 through 17**.
+RisingWave's PostgreSQL CDC connector is compatible with any PostgreSQL-compliant database that supports logical replication, and supports **PostgreSQL versions 10 through 18**. PostgreSQL 18 support was added in RisingWave v3.0.0.
 
 ## Prerequisites
 
@@ -50,6 +50,14 @@ WITH (
 FROM <shared_source_name> TABLE <upstream_table_name>;
 ```
 
+If an upstream schema or table name contains a period (`.`), enclose that identifier in double quotes inside the single-quoted `TABLE` value. For example, use `TABLE 'public."a.b"'` for a table named `a.b` in the `public` schema, or `TABLE '"s.x".t'` for a table named `t` in the `s.x` schema.
+
+<Warning>
+A shared source cannot distinguish upstream tables whose identifier parts produce the same period-separated name. For example, do not use the same source to ingest both `TABLE '"public.a".b'` and `TABLE 'public."a.b"'`; each RisingWave table would receive changes from both upstream tables.
+</Warning>
+
+PostgreSQL CDC tables created with a quoted name containing a period before this support was introduced must be recreated after upgrading. Earlier versions accepted the table definition but did not deliver its streaming changes.
+
 ### Basic connection example
 
 ```sql
@@ -82,16 +90,16 @@ These parameters are used in the `WITH` clause of a `CREATE SOURCE` statement.
 | `port`                     | The port number of your PostgreSQL database server. The default is 5432.                                                                                                                                                     | Yes      |
 | `username`                 | The username for connecting to your PostgreSQL database.                                                                                                                                                                     | Yes      |
 | `password`                 | The password for the PostgreSQL user.                                                                                                                                                                                        | Yes      |
-| `database.name`            | The name of the PostgreSQL database to connect to.                                                                                                                                                                           | Yes      |
+| `database.name`            | The name of the PostgreSQL database to connect to. Specify the literal name, including special characters such as `+`, `%`, and `?`; do not URL-encode it.                                                                  | Yes      |
 | `schema.name`              | The name of the PostgreSQL schema to capture changes from. Defaults to `'public'`.                                                                                                                                          | No       |
 | `slot.name`                | The name of the PostgreSQL replication slot to use. If not specified, a unique name is generated. Each source needs a unique slot. Valid characters: lowercase letters, numbers, underscore. Max length: 63.              | No       |
 | `publication.name`         | The name of the PostgreSQL publication to use. Defaults to `'rw_publication'`.                                                                                                                                              | No       |
 | `publication.create.enable`| Whether to automatically create the publication if it doesn't exist. Defaults to `true`.                                                                                                                                    | No       |
-| `auto.schema.change`       | Set to `true` to enable automatic replication of DDL changes from Postgres. Defaults to `false`.                                                                                                                             | No       |
+| `auto.schema.change`       | Set to `true` to enable automatic replication of DDL changes from Postgres. Defaults to `false`. The value must be a plaintext Boolean; you cannot provide it as a secret.                                                   | No       |
+| `transactional`            | Whether RisingWave uses transaction metadata to try to keep all rows from one upstream transaction in a single chunk. Defaults to `true` for a shared source. Set to `false` to disable transaction metadata. This grouping is best effort: transactions with more than 4,096 rows or rate-limited sources can still be split across chunks. The value must be a plaintext Boolean; you cannot provide it as a secret. | No       |
 | `ssl.mode`                 | SSL/TLS encryption mode. Accepted values: `disabled`, `preferred`, `required`, `verify-ca`, `verify-full`. Defaults to `disabled`.                                                                                          | No       |
 | `ssl.root.cert`            | The PEM-encoded root certificate for `verify-ca` or `verify-full` mode. Use a [secret](/operate/manage-secrets).                                                                                                             | No       |
 | `postgres.is.aws.rds`      | Set to `true` to specify that the upstream database is AWS RDS. This enhances RDS detection and supports scenarios that use a custom DNS endpoint. The default value is `false`.                                            | No       |
-| `transactional`            | Ensures that changes from a single upstream transaction are processed atomically. Defaults to `true` for shared sources.                                                                                                      | No       |
 
 <Note>
 For PostgreSQL CDC sources, RisingWave manages the publication and replication slot automatically. By default, RisingWave will create the publication and slot if they don't exist (`publication.create.enable = 'true'`). If you want to use an existing publication, set `publication.create.enable = 'false'`. This is useful when the RisingWave database user doesn't have `CREATE PUBLICATION` permissions.
@@ -103,13 +111,15 @@ These parameters are used in the `WITH` clause of a `CREATE TABLE ... FROM sourc
 | Parameter        | Description           |
 | :--------------- | :-------------------- |
 | `snapshot`       | **Optional**. If `false`, disables the initial snapshot (backfill) of the table. Only new changes will be ingested. The default value is `true`.                         |
+| `bypass_pk_order_validation` | **Optional**. Requires [PR #26444](https://github.com/risingwavelabs/risingwave/pull/26444). If `true`, skips CDC primary-key ordering validation. The default is `false`. Bypassing validation can produce incorrect results if the upstream and RisingWave key orders differ. See [Primary-key ordering during snapshot backfill](/ingestion/cdc-with-risingwave#primary-key-ordering-during-snapshot-backfill). |
 | snapshot.interval    | **Optional**. Specifies the barrier interval for buffering upstream events. The default value is 1.                                                                                                                          |
 | snapshot.batch_size | **Optional**. Specifies the batch size of a snapshot read query from the upstream table. The default value is 1000.                                                                                                          |
-| backfill.parallelism | **Optional**. Controls the parallelism of CDC table backfill. When set to a value greater than 0, enables parallelized CDC backfill. The default value is `0` (disabled).                                                                                         |
-| backfill_num_rows_per_split | **Optional**. Specifies number of rows per split for parallelized CDC backfill. Only effective when `backfill.parallelism > 0`. The default value is `100000`.                                                                                                  |
-| backfill_as_even_splits | **Optional**. Whether to create even splits for parallelized CDC backfill. Only effective when `backfill.parallelism > 0`. The default value is `true`.                                                                                             |
+| backfill.parallelism | **Optional**. Controls the parallelism of CDC table backfill. When set to a value greater than 0, enables parallelized CDC backfill. The default value is `0` (disabled), and the maximum value is `256`.                                                                                         |
+| backfill.num_rows_per_split | **Optional**. Specifies number of rows per split for parallelized CDC backfill. Only effective when `backfill.parallelism > 0`. The default value is `100000`.                                                                                                  |
+| backfill.as_even_splits | **Optional**. Whether to create even splits for parallelized CDC backfill. Only effective when `backfill.parallelism > 0`. The default value is `true`.                                                                                             |
+| backfill.split_pk_column_index | **Optional**. Selects the primary-key column used to split the parallelized CDC backfill. Only effective when `backfill.parallelism > 0`. The default value is `0`. |
 
-For large tables, you can significantly speed up the initial data load by enabling parallelized backfill. Configure this feature using the `backfill.parallelism`, `backfill_num_rows_per_split`, and `backfill_as_even_splits` parameters.
+For large tables, you can significantly speed up the initial data load by enabling parallelized backfill. Configure this feature using the `backfill.parallelism`, `backfill.num_rows_per_split`, `backfill.as_even_splits`, and `backfill.split_pk_column_index` parameters.
 
 ```sql
 CREATE TABLE large_table (
@@ -131,6 +141,8 @@ You can also specify any valid [Debezium PostgreSQL connector configuration prop
 If `debezium.time.precision.mode` is not specified, RisingWave uses
 `microseconds`. Set it to `connect` only when the upstream temporal values use
 millisecond precision.
+
+RisingWave uses `string` for `debezium.decimal.handling.mode` to preserve decimal precision. Omit this property or set it to `string`; other values, including `precise` and `double`, are rejected.
 
 For example, to skip unknown DDL statements, use:
 
@@ -275,8 +287,12 @@ The PostgreSQL CDC connector uses the Debezium JSON format for data.
 The following table shows the data type mapping from PostgreSQL to RisingWave.
 
 <Note>
-RisingWave does not support directly creating tables from PostgreSQL composite types. If you want to read composite type data, you will need to use a source and create a materialized view based off that source.
+To ingest user-defined composite types, create a shared PostgreSQL CDC source with `debezium.include.unknown.datatypes = 'true'`, then create a table with `CREATE TABLE ... FROM source`. Scalar composite columns map to `varchar` values in PostgreSQL text format. You can create materialized views from that table if needed.
+
+Composite array columns map to `varchar[]`, with each element preserved in PostgreSQL text format.
 </Note>
+
+The connector uses a nullable text representation for composite columns. With PostgreSQL `REPLICA IDENTITY DEFAULT`, DELETE events can carry `NULL` for non-key composite columns even when the upstream column is declared `NOT NULL`.
 
 | PostgreSQL type                                      | RisingWave type                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 | :--------------------------------------------------- | :------------------------- |
@@ -299,8 +315,10 @@ RisingWave does not support directly creating tables from PostgreSQL composite t
 | BYTEA                                                | BYTEA                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | JSON, JSONB                                          | JSONB                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | XML                                                  | CHARACTER VARYING                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| GEOMETRY (PostGIS) | BYTEA (raw EWKB bytes) |
 | UUID                                                 | CHARACTER VARYING                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
-| POINT                                                | STRUCT (with form `<x REAL, y REAL>`)                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| POINT                                                | STRUCT (with form `<x DOUBLE PRECISION, y DOUBLE PRECISION>`)                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| POINT[]                                              | No support                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 | LTREE                                                | No support                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 | CITEXT                                               | CHARACTER VARYING\*                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | INET                                                 | CHARACTER VARYING\*                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
@@ -327,6 +345,46 @@ RisingWave does not support directly creating tables from PostgreSQL composite t
 
 `pgvector` columns are supported when the upstream column is declared as `vector(n)` with a defined dimension. Dimension-less `vector`, `halfvec`, and `sparsevec` are not supported.
 
+### PostGIS `GEOMETRY` semantics
+
+When you ingest PostgreSQL CDC data from PostGIS, `GEOMETRY` values are preserved as raw EWKB bytes and stored in RisingWave as `BYTEA`.
+
+- The value may look unreadable in SQL clients. This is expected for raw binary data and does not mean the geometry is corrupted.
+- RisingWave does not provide PostGIS geospatial functions for this ingested `BYTEA` value.
+
+To inspect and validate the ingested bytes, encode them to text in RisingWave (replace `locationpoint` with your geometry column name and `cdc_table` with your CDC table name):
+```sql
+SELECT
+  encode(locationpoint, 'hex') AS locationpoint_hex,
+  encode(locationpoint, 'base64') AS locationpoint_base64
+FROM cdc_table;
+```
+
+For end-to-end verification, compare RisingWave and PostgreSQL outputs:
+
+```sql
+-- In PostgreSQL (upstream)
+SELECT encode(ST_AsEWKB(locationpoint), 'hex') AS locationpoint_hex
+FROM source_table;
+
+-- In RisingWave (downstream)
+SELECT encode(locationpoint, 'hex') AS locationpoint_hex
+FROM cdc_table;
+```
+
+For downstream systems (such as Snowflake or PostGIS), treat this value as EWKB and reconstruct the geometry there. See [Snowflake TO_GEOMETRY](https://docs.snowflake.com/en/sql-reference/functions/to_geometry) and [PostGIS ST_GeomFromEWKB](https://postgis.net/docs/ST_GeomFromEWKB.html) for the supported binary input formats. Export `locationpoint_hex` with a RisingWave sink connector or an ETL job. (If your connector supports binary columns directly, you can export the raw `BYTEA` payload instead.) After it lands in a downstream table (for example, `cdc_exported_rows`), you can reconstruct geometry as follows:
+
+```sql
+-- Snowflake pattern: convert exported hex back to binary, then reconstruct geometry
+SELECT TO_GEOMETRY(TO_BINARY(locationpoint_hex, 'HEX')) AS location_geom
+FROM cdc_exported_rows;
+
+-- PostGIS pattern
+SELECT ST_GeomFromEWKB(decode(locationpoint_hex, 'hex')) AS location_geom
+FROM cdc_exported_rows;
+```
+
+
 ### Support for PostgreSQL TOAST
 
 <Note>
@@ -334,6 +392,10 @@ Added in v2.6.0.
 </Note>
 
 RisingWave supports [TOASTed (The Oversized-Attribute Storage Technique) data](https://www.postgresql.org/docs/current/storage-toast.html) from PostgreSQL when using the CDC connector. This ensures that even columns with very large values, such as long text or large JSON objects, are ingested completely and accurately during both the initial backfill and incremental changes.
+
+<Warning>
+This support applies to the standard CDC table path with materialized row state. [CDC upsert sources](/sql/commands/sql-create-source#cdc-table-sources) created with `snapshot = 'false'` cannot reconstruct unchanged TOAST values omitted from change records. Adding a downstream sink or `AS CHANGELOG` does not recover those values.
+</Warning>
 
 Supported TOAST-able data types in Postgres:
 
@@ -471,6 +533,11 @@ Instead of defining columns individually, you can use `*` when creating a table 
 ```sql
 CREATE TABLE <table_name> (*) FROM <source_name> TABLE '<schema_name>.<table_name>';
 ```
+
+If the upstream PostgreSQL primary key uses an `INCLUDE` clause, RisingWave maps
+only the constrained key columns to the RisingWave primary key. The included
+payload columns are ingested as regular columns.
+
 ### Auto schema change
 
 <Tip>
@@ -483,12 +550,12 @@ RisingWave supports auto schema changes in Postgres CDC. It ensures that your Ri
 
 Currently, RisingWave supports the `ALTER TABLE` command with the following operations, and we plan to add support for additional DDL operations in future releases.
 
-* `ADD COLUMN [DEFAULT expr]`: Allows you to add a new column to an existing table. Only constant value expressions are supported for the default value.
+* `ADD COLUMN [DEFAULT expr]`: Allows you to add a new column to an existing table. Parseable constant defaults are backfilled to existing rows. If RisingWave cannot parse the upstream default expression, including functions such as `now()` or `gen_random_uuid()` or unsupported constant expressions, it still adds the column, but existing rows receive `NULL` in that column. This fallback does not evaluate the upstream expression in RisingWave.
 * `DROP COLUMN`: Allows you to remove an existing column from a table.
 
 During automatic schema changes, RisingWave maps PostgreSQL enum arrays, such
-as `mood_enum[]`, to `varchar[]`. Arrays of PostgreSQL composite types are not
-supported by this mapping.
+as `mood_enum[]`, and arrays of user-defined composite types to `varchar[]`.
+Composite array elements are preserved in PostgreSQL text format.
 
 To enable this feature, set `auto.schema.change = 'true'` in your PostgreSQL CDC source configuration:
 

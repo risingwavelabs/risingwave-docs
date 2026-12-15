@@ -41,19 +41,16 @@ Resource groups offer a powerful mechanism for fine-grained control over compute
 
 A *resource group* is a named logical pool consisting of specific Compute Nodes (CNs) within your RisingWave cluster. In RisingWave, a Compute Node can be a dedicated Serving or Streaming Node, or a hybrid node that can handle both serving and streaming tasks. Administrators typically define these groups and their associated CNs during cluster setup or configuration.
 
-### Defining a resource group
+### How to configure workload isolation in RisingWave Cloud
 
-You define a resource group by assigning Compute Nodes to it when starting these Compute Nodes. Each Compute Node can be independently assigned to a named group. All Compute Nodes launched with the same resource group name collectively form that logical group, allowing them to be managed and targeted as a single unit.
+Use the following steps to create a resource group and assign a database to it in RisingWave Cloud.
 
-This assignment is done when launching a Compute Node by using the `--resource-group` command-line flag or by setting the `RW_RESOURCE_GROUP` environment variable.
+1. In your project, select **Resources** in the sidebar, then click **Create resource group**.
+2. Enter the resource group name, machine size, and replica count.
+3. On the same page, use the **Databases** section and click **Create database**.
+4. Enter the database name, then select the resource group you created.
 
-```
-risingwave compute-node --resource-group test
-```
-
-<Note>
-If neither the flag nor the environment variable is specified, the Compute Node will be assigned to the "default" resource group.
-</Note>
+For the full Cloud workflow and screenshots, see [Manage resources](/cloud/manage-resources).
 
 ### How resource groups provide isolation and control
 
@@ -98,20 +95,20 @@ Use system catalogs to inspect resource group configuration and job assignments:
     ```sql
     SELECT * FROM rw_resource_groups;
     -- Example Output:
-      name              | num_workers | total_parallelism_units | num_databases | num_streaming_jobs
-    --------------------+-------------+-------------------------+---------------+--------------------
-     rg_default         |           4 |                      16 |             2 |                  5
-     rg_high_cpu        |           2 |                       8 |             1 |                  1
-     rg_general_purpose |           2 |                       8 |             1 |                  3
+     name               | streaming_workers | parallelism | databases | streaming_jobs
+    --------------------+-------------------+-------------+-----------+----------------
+     rg_default         |                 4 |          16 |         2 |              5
+     rg_high_cpu        |                 2 |           8 |         1 |              1
+     rg_general_purpose |                 2 |           8 |         1 |              3
     (3 rows)
     ```
 
 *   `rw_streaming_jobs`: Shows active streaming jobs, including their `database_id` and assigned `resource_group`.
 
     ```sql
-    SELECT job_id, name, status, database_id, resource_group FROM rw_streaming_jobs;
+    SELECT id, name, status, database_id, resource_group FROM rw_streaming_jobs;
     -- Example Output:
-     job_id | name          | status  | database_id | resource_group
+         id | name          | status  | database_id | resource_group
     --------+---------------+---------+-------------+--------------------
           6 | payment_processor_mv| CREATED |       10001 | rg_high_cpu
           7 | dashboard_agg_mv | CREATED |       10002 | rg_general_purpose
@@ -300,4 +297,3 @@ Leveraging database isolation, resource groups, and cross-database queries toget
 
 This is a premium feature. For a comprehensive overview of all premium features and their usage, please see [RisingWave premium features](/get-started/premium-features).
 </Tip>
-

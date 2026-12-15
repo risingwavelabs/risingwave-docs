@@ -20,7 +20,7 @@
   "navigation": {
     "versions": [
       {
-        "version": "Current (v3.0)",
+        "version": "Current (v3.1)",
         "tabs": [
           {
             "tab": "Guides",
@@ -128,6 +128,7 @@
                         "group": "Webhooks & Events API",
                         "pages": [
                           "integrations/sources/webhook",
+                          "integrations/sources/websocket",
                           "integrations/sources/opentelemetry-webhook",
                           "integrations/sources/events-api",
                           "integrations/sources/github-webhook",
@@ -170,8 +171,10 @@
                               }
                             ]
                           },
+                          "ingestion/sources/mariadb-cdc",
                           "ingestion/sources/mongodb-cdc",
-                          "ingestion/sources/sql-server-cdc"
+                          "ingestion/sources/sql-server-cdc",
+                          "ingestion/sources/oracle-cdc"
                         ]
                       },
                       {
@@ -253,6 +256,7 @@
                           "processing/sql/joins",
                           "processing/sql/time-windows",
                           "processing/sql/top-n-by-group",
+                          "processing/sql/common-patterns",
                           "processing/sql/sql-references"
                         ]
                       },
@@ -281,6 +285,7 @@
                           "integrations/visualization/beekeeper-studio",
                           "integrations/visualization/dbeaver",
                           "integrations/visualization/grafana",
+                          "integrations/visualization/libredb-studio",
                           "integrations/visualization/looker",
                           "integrations/visualization/metabase",
                           "integrations/visualization/superset"
@@ -309,6 +314,7 @@
                               "integrations/destinations/aws-kinesis",
                               "integrations/destinations/nats-and-nats-jetstream",
                               "integrations/destinations/google-pub-sub",
+                              "integrations/destinations/http",
                               "integrations/destinations/mqtt"
                             ]
                           },
@@ -424,6 +430,7 @@
                       {
                         "group": "Performance optimization",
                         "pages": [
+                          "operate/risectl-object-store-benchmark",
                           "operate/workload-isolation-interaction",
                           "operate/tune-reserved-memory",
                           "operate/dedicated-compute-node",
@@ -521,11 +528,12 @@
                     "pages": [
                       "cloud/quickstart",
                       "cloud/signup-login",
-                      "cloud/install-cli"
+                      "cloud/install-cli",
+                      "cloud/agent-skills"
                     ]
                   },
                   {
-                    "group": "Projects",
+                    "group": "Clusters",
                     "pages": [
                       "cloud/manage-projects",
                       "cloud/choose-a-project-plan",
@@ -535,6 +543,7 @@
                       "cloud/project-byok",
                       "cloud/check-status-and-metrics",
                       "cloud/scale-a-project-manually",
+                      "cloud/autoscaling",
                       "cloud/update-database-version",
                       "cloud/maintenance-window",
                       "cloud/stop-and-delete-projects"
@@ -612,6 +621,8 @@
                             "group": "Service Health",
                             "pages": [
                               "cloud/alert-playbooks/service-health/out-of-memory-error",
+                              "cloud/alert-playbooks/service-health/recovery-failure-loop",
+                              "cloud/alert-playbooks/service-health/tenant-health-check-failed",
                               "cloud/alert-playbooks/service-health/risingwave-pod-crash-looping",
                               "cloud/alert-playbooks/service-health/risingwave-pod-not-healthy",
                               "cloud/alert-playbooks/service-health/risingwave-pod-pending",
@@ -622,9 +633,13 @@
                             "group": "Streaming",
                             "pages": [
                               "cloud/alert-playbooks/streaming/barrier-pending-for-too-long",
+                              "cloud/alert-playbooks/streaming/source-error",
+                              "cloud/alert-playbooks/streaming/sink-error",
+                              "cloud/alert-playbooks/streaming/source-status-down",
                               "cloud/alert-playbooks/streaming/mysql-cdc-binlog-file-lag",
                               "cloud/alert-playbooks/streaming/postgresql-cdc-wal-lag",
-                              "cloud/alert-playbooks/streaming/sink-lag-too-large"
+                              "cloud/alert-playbooks/streaming/sink-lag-too-large",
+                              "cloud/alert-playbooks/streaming/cross-database-subscription-changelog-expiry-headroom-low"
                             ]
                           },
                           {
@@ -694,6 +709,7 @@
                       "iceberg/catalogs/rest",
                       "iceberg/catalogs/google-cloud-lakehouse",
                       "iceberg/catalogs/lakekeeper",
+                      "iceberg/catalogs/seaweedfs",
                       "iceberg/catalogs/hive",
                       "iceberg/catalogs/snowflake",
                       "iceberg/catalogs/unity"
@@ -865,6 +881,7 @@
                       "sql/data-types/array-type",
                       "sql/data-types/map-type",
                       "sql/data-types/jsonb",
+                      "sql/data-types/variant",
                       "sql/data-types/rw-int256",
                       "sql/data-types/vector",
                       "sql/data-types/supported-protobuf-types"
@@ -972,7 +989,8 @@
                       "web-ui/risingwave-console/manage-environments",
                       "web-ui/risingwave-console/metrics-store",
                       "web-ui/risingwave-console/manage-monitor-clusters",
-                      "web-ui/risingwave-console/use-sql-console"
+                      "web-ui/risingwave-console/use-sql-console",
+                      "web-ui/risingwave-console/release-notes"
                     ]
                   }
                 ]
@@ -1125,7 +1143,7 @@
     },
     {
       "source": "/integrations/sources/apache-iceberg",
-      "destination": "/iceberg/byoi/read-from-iceberg"
+      "destination": "/iceberg/ingest-from-iceberg"
     },
     {
       "source": "/integrations/sources/postgresql-cdc",
@@ -1157,11 +1175,11 @@
     },
     {
       "source": "/store/iceberg-table-engine",
-      "destination": "/iceberg/iceberg-table-engine"
+      "destination": "/iceberg/internal-iceberg-tables"
     },
     {
       "source": "/ingestion/sources/iceberg-config",
-      "destination": "/iceberg/create-manage-native-iceberg-tables"
+      "destination": "/iceberg/ingest-from-iceberg"
     },
     {
       "source": "/ingestion/sources",
@@ -1174,6 +1192,422 @@
     {
       "source": "/python-sdk/intro",
       "destination": "/sql/python-sdk/intro"
+    },
+    {
+      "source": "/iceberg/iceberg-table-engine",
+      "destination": "/iceberg/internal-iceberg-tables"
+    },
+    {
+      "source": "/iceberg/managed/iceberg-table-engine",
+      "destination": "/iceberg/internal-iceberg-tables"
+    },
+    {
+      "source": "/iceberg/create-manage-native-iceberg-tables",
+      "destination": "/iceberg/internal-iceberg-tables"
+    },
+    {
+      "source": "/iceberg/byoi/read-from-iceberg",
+      "destination": "/iceberg/ingest-from-iceberg"
+    },
+    {
+      "source": "/iceberg/byoi/write-to-iceberg",
+      "destination": "/iceberg/deliver-to-iceberg"
+    },
+    {
+      "source": "/iceberg/byoi/object-storage",
+      "destination": "/iceberg/object-storage"
+    },
+    {
+      "source": "/iceberg/hosted-catalog-rest",
+      "destination": "/iceberg/catalogs/lakekeeper"
+    },
+    {
+      "source": "/iceberg/iceberg-catalog-rest",
+      "destination": "/iceberg/catalogs/lakekeeper"
+    },
+    {
+      "source": "/iceberg/integrate-databricks-glue",
+      "destination": "/iceberg/integ-databricks"
+    },
+    {
+      "source": "/reference/architecture",
+      "destination": "/get-started/architecture"
+    },
+    {
+      "source": "/faq/risingwave-flink-comparison",
+      "destination": "/reference/risingwave-flink-comparison"
+    },
+    {
+      "source": "/transform/watermarks",
+      "destination": "/processing/watermarks"
+    },
+    {
+      "source": "/sql/udf/user-defined-functions",
+      "destination": "/sql/udfs/user-defined-functions"
+    },
+    {
+      "source": "/get-started/deploy/risingwave-k8s-helm",
+      "destination": "/deploy/risingwave-k8s-helm"
+    },
+    {
+      "source": "/get-started/deploy/risingwave-kubernetes",
+      "destination": "/deploy/risingwave-kubernetes"
+    },
+    {
+      "source": "/docs/current/intro",
+      "destination": "/get-started/intro"
+    },
+    {
+      "source": "/docs/latest/intro",
+      "destination": "/get-started/intro"
+    },
+    {
+      "source": "/docs/upcoming/intro",
+      "destination": "/get-started/intro"
+    },
+    {
+      "source": "/docs/current/architecture",
+      "destination": "/get-started/architecture"
+    },
+    {
+      "source": "/docs/upcoming/architecture",
+      "destination": "/get-started/architecture"
+    },
+    {
+      "source": "/docs/current/key-concepts",
+      "destination": "/reference/key-concepts"
+    },
+    {
+      "source": "/docs/current/risingwave-flink-comparison",
+      "destination": "/reference/risingwave-flink-comparison"
+    },
+    {
+      "source": "/docs/current/fault-tolerance",
+      "destination": "/reference/fault-tolerance"
+    },
+    {
+      "source": "/docs/current/data-persistence",
+      "destination": "/reference/data-persistence"
+    },
+    {
+      "source": "/docs/current/sql-create-source",
+      "destination": "/sql/commands/sql-create-source"
+    },
+    {
+      "source": "/docs/current/sql-select",
+      "destination": "/sql/commands/sql-select"
+    },
+    {
+      "source": "/docs/current/sql-create-mv",
+      "destination": "/sql/commands/sql-create-mv"
+    },
+    {
+      "source": "/docs/current/sql-create-table",
+      "destination": "/sql/commands/sql-create-table"
+    },
+    {
+      "source": "/docs/current/sql-create-sink",
+      "destination": "/sql/commands/sql-create-sink"
+    },
+    {
+      "source": "/docs/current/sql-create-sink-into",
+      "destination": "/sql/commands/sql-create-sink-into"
+    },
+    {
+      "source": "/docs/current/sql-drop-schema",
+      "destination": "/sql/commands/sql-drop-schema"
+    },
+    {
+      "source": "/docs/current/sql-create-aggregate",
+      "destination": "/sql/commands/sql-create-aggregate"
+    },
+    {
+      "source": "/docs/current/sql-alter-source",
+      "destination": "/sql/commands/sql-alter-source"
+    },
+    {
+      "source": "/docs/current/user-defined-functions",
+      "destination": "/sql/udfs/user-defined-functions"
+    },
+    {
+      "source": "/docs/current/window-functions",
+      "destination": "/sql/functions/window-functions"
+    },
+    {
+      "source": "/docs/current/emit-on-window-close",
+      "destination": "/processing/emit-on-window-close"
+    },
+    {
+      "source": "/docs/current/indexes",
+      "destination": "/processing/indexes"
+    },
+    {
+      "source": "/docs/current/transactions",
+      "destination": "/processing/transactions"
+    },
+    {
+      "source": "/docs/current/subscription",
+      "destination": "/serve/subscription"
+    },
+    {
+      "source": "/docs/current/ingest-from-iceberg",
+      "destination": "/iceberg/ingest-from-iceberg"
+    },
+    {
+      "source": "/docs/current/risingwave-docker-compose",
+      "destination": "/deploy/risingwave-docker-compose"
+    },
+    {
+      "source": "/docs/dev/risingwave-kubernetes",
+      "destination": "/deploy/risingwave-kubernetes"
+    },
+    {
+      "source": "/docs/current/install-psql-without-postgresql",
+      "destination": "/deploy/install-psql-without-postgresql"
+    },
+    {
+      "source": "/docs/current/view-configure-runtime-parameters",
+      "destination": "/operate/view-configure-runtime-parameters"
+    },
+    {
+      "source": "/docs/current/sql-function-time-window",
+      "destination": "/processing/sql/time-windows"
+    },
+    {
+      "source": "/docs/current/get-started",
+      "destination": "/get-started/quickstart"
+    },
+    {
+      "source": "/docs/current/ingest-from-mysql-cdc",
+      "destination": "/ingestion/sources/mysql/mysql-cdc"
+    },
+    {
+      "source": "/docs/current/ingest-from-postgres-cdc",
+      "destination": "/ingestion/sources/postgresql/pg-cdc"
+    },
+    {
+      "source": "/docs/current/ingest-from-kafka",
+      "destination": "/ingestion/sources/kafka"
+    },
+    {
+      "source": "/docs/current/query-syntax-join-clause",
+      "destination": "/processing/sql/joins"
+    },
+    {
+      "source": "/docs/current/data-ingestion",
+      "destination": "/ingestion/overview"
+    },
+    {
+      "source": "/docs/current/data-delivery",
+      "destination": "/delivery/overview"
+    },
+    {
+      "source": "/docs/current/sink-to-bigquery",
+      "destination": "/integrations/destinations/bigquery"
+    },
+    {
+      "source": "/docs/current/ingest-from-s3",
+      "destination": "/integrations/sources/s3"
+    },
+    {
+      "source": "/docs/current/sink-to-redis",
+      "destination": "/integrations/destinations/redis"
+    },
+    {
+      "source": "/docs/current/rw_catalog",
+      "destination": "/sql/system-catalogs/rw-catalog"
+    },
+    {
+      "source": "/docs/current/udf-java",
+      "destination": "/sql/udfs/use-udfs-in-java"
+    },
+    {
+      "source": "/docs/current/udf-python",
+      "destination": "/sql/udfs/use-udfs-in-python"
+    },
+    {
+      "source": "/docs/current/sink-to-google-pubsub",
+      "destination": "/integrations/destinations/google-pub-sub"
+    },
+    {
+      "source": "/docs/current/udf-rust",
+      "destination": "/sql/udfs/use-udfs-in-rust"
+    },
+    {
+      "source": "/docs/current/risingwave-kubernetes",
+      "destination": "/deploy/risingwave-kubernetes"
+    },
+    {
+      "source": "/docs/current/sql-data-types",
+      "destination": "/sql/data-types/overview"
+    },
+    {
+      "source": "/docs/current/sink-to-starrocks",
+      "destination": "/integrations/destinations/starrocks"
+    },
+    {
+      "source": "/docs/current/transform-overview",
+      "destination": "/processing/overview"
+    },
+    {
+      "source": "/docs/current/use-dbt",
+      "destination": "/integrations/other/dbt"
+    },
+    {
+      "source": "/docs/current/sql-function-array",
+      "destination": "/sql/functions/array"
+    },
+    {
+      "source": "/docs/current/grafana-integration",
+      "destination": "/integrations/visualization/grafana"
+    },
+    {
+      "source": "/docs/current/sink-to-delta-lake",
+      "destination": "/integrations/destinations/delta-lake"
+    },
+    {
+      "source": "/docs/current/udf-javascript",
+      "destination": "/sql/udfs/use-udfs-in-javascript"
+    },
+    {
+      "source": "/docs/current/ingest-from-mongodb-cdc",
+      "destination": "/ingestion/sources/mongodb-cdc"
+    },
+    {
+      "source": "/docs/current/sql-pattern-dynamic-filters",
+      "destination": "/processing/sql/dynamic-filters"
+    },
+    {
+      "source": "/docs/current/sql-pattern-temporal-filters",
+      "destination": "/processing/sql/temporal-filters"
+    },
+    {
+      "source": "/docs/current/sink-to-cassandra",
+      "destination": "/integrations/destinations/cassandra-or-scylladb"
+    },
+    {
+      "source": "/docs/current/watermarks",
+      "destination": "/processing/watermarks"
+    },
+    {
+      "source": "/docs/current/sql-function-json",
+      "destination": "/sql/functions/json"
+    },
+    {
+      "source": "/docs/current/access-control",
+      "destination": "/operate/access-control"
+    },
+    {
+      "source": "/docs/current/sql-function-string",
+      "destination": "/sql/functions/string"
+    },
+    {
+      "source": "/docs/current/sql-function-conditional",
+      "destination": "/sql/functions/conditional"
+    },
+    {
+      "source": "/docs/current/sink-to-iceberg",
+      "destination": "/iceberg/deliver-to-iceberg"
+    },
+    {
+      "source": "/docs/current/sql-update",
+      "destination": "/sql/commands/sql-update"
+    },
+    {
+      "source": "/docs/current/secure-connections-with-ssl-tls",
+      "destination": "/operate/secure-connections-with-ssl-tls"
+    },
+    {
+      "source": "/docs/current/create-sink-kafka",
+      "destination": "/integrations/destinations/apache-kafka"
+    },
+    {
+      "source": "/docs/current/udf-python-embedded",
+      "destination": "/sql/udfs/embedded-python-udfs"
+    },
+    {
+      "source": "/ingestion/getting-started/overview",
+      "destination": "/ingestion/overview"
+    },
+    {
+      "source": "/sql/commands/create-materialized-view",
+      "destination": "/sql/commands/sql-create-mv"
+    },
+    {
+      "source": "/operate/monitor-risingwave",
+      "destination": "/operate/monitor-risingwave-cluster"
+    },
+    {
+      "source": "/docs/current/create-source-kafka",
+      "destination": "/ingestion/sources/kafka"
+    },
+    {
+      "source": "/docs/current/performance-best-practices",
+      "destination": "/performance/best-practices"
+    },
+    {
+      "source": "/docs/current/view-configure-system-parameters",
+      "destination": "/operate/view-configure-system-parameters"
+    },
+    {
+      "source": "/docs/current/sql-cancel-jobs",
+      "destination": "/sql/commands/sql-cancel-jobs"
+    },
+    {
+      "source": "/docs/current/sql-show-databases",
+      "destination": "/sql/commands/sql-show-databases"
+    },
+    {
+      "source": "/docs/current/sql-alter-system",
+      "destination": "/sql/commands/sql-alter-system"
+    },
+    {
+      "source": "/docs/current/sql-alter-user",
+      "destination": "/sql/commands/sql-alter-user"
+    },
+    {
+      "source": "/docs/current/sql-insert",
+      "destination": "/sql/commands/sql-insert"
+    },
+    {
+      "source": "/docs/current/sql-pattern-topn",
+      "destination": "/processing/sql/top-n-by-group"
+    },
+    {
+      "source": "/docs/current/alter-streaming",
+      "destination": "/operate/alter-streaming"
+    },
+    {
+      "source": "/docs/current/include-clause",
+      "destination": "/ingestion/extract-metadata-from-sources"
+    },
+    {
+      "source": "/docs/current/ingest-from-redpanda",
+      "destination": "/integrations/sources/redpanda"
+    },
+    {
+      "source": "/docs/current/ingest-from-nats",
+      "destination": "/integrations/sources/nats-jetstream"
+    },
+    {
+      "source": "/docs/current/sink-to-snowflake",
+      "destination": "/integrations/destinations/snowflake"
+    },
+    {
+      "source": "/docs/current/visualize-overview",
+      "destination": "/integrations/visualization/overview"
+    },
+    {
+      "source": "/docs/current/java-client-libraries",
+      "destination": "/client-libraries/java"
+    },
+    {
+      "source": "/docs/current/risingwave-k8s-helm",
+      "destination": "/deploy/risingwave-k8s-helm"
+    },
+    {
+      "source": "/docs/reference/what-is-materialized-view",
+      "destination": "/reference/what-is-materialized-view"
     }
   ]
 }
