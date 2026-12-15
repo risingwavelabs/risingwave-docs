@@ -271,8 +271,7 @@ SELECT ... FROM <table_expression> [AS <alias>]
 - The join condition must include the key columns that form the distribution key of the lookup table (right table expression).
 - Use `DESCRIBE <table_name>` to view the table's key information.
 - You can create an index on the lookup table to facilitate the temporal join if the required key columns are not part of the primary key.
-- Starting from v3.1.1, you can add `BROADCAST` before `JOIN`, `INNER JOIN`, or `LEFT JOIN` to send lookup-table changes to every temporal join actor. RisingWave repartitions the left input by its stream key unless the input uses singleton distribution. This can reduce hot spots when lookup keys are skewed, but replicating lookup data can increase network and memory usage.
-- `BROADCAST` temporal joins only support equality-based `INNER` and `LEFT` joins.
+- If many left-side rows share the same lookup key, use `BROADCAST`, as in `BROADCAST LEFT JOIN`, to spread the load across the join. This uses more network and memory, because updates to the lookup table are sent to every parallel instance of the join. Added in v3.1.1.
 
 </Note>
 
@@ -336,10 +335,6 @@ You will get these results:
 
 <Note>
 Every time you update the left-hand side table, it will look up the latest data from the right-hand side table.
-</Note>
-
-<Note>
-`BROADCAST` remains a contextual word. If you have an existing alias named `broadcast` immediately before `JOIN`, `INNER JOIN`, or `LEFT JOIN`, write it as `AS broadcast` or `"broadcast"` to keep it as an identifier.
 </Note>
 
 <Note>
