@@ -45,7 +45,7 @@ The RisingWave configuration depends on how ADC is provided:
 | ADC source | Additional source or sink parameter |
 |---|---|
 | VM service account, GKE Workload Identity, or another metadata service | None |
-| `GOOGLE_APPLICATION_CREDENTIALS` or a local ADC file in a self-hosted deployment | `enable_config_load = 'true'` |
+| `GOOGLE_APPLICATION_CREDENTIALS` or a local ADC file in a self-hosted deployment | `enable_config_load = true` |
 
 `catalog.security = 'google'` uses ADC to authenticate catalog requests independently of `enable_config_load`. The `enable_config_load` setting controls environment/local credential loading for GCS file I/O. `gcs.credential` also configures only GCS file I/O and does not replace catalog ADC.
 
@@ -71,7 +71,7 @@ WITH (
 );
 ```
 
-If ADC comes from `GOOGLE_APPLICATION_CREDENTIALS` or a local ADC file, add `enable_config_load = 'true'` to the statement's `WITH` clause.
+If ADC comes from `GOOGLE_APPLICATION_CREDENTIALS` or a local ADC file, add `enable_config_load = true` to the statement's `WITH` clause.
 
 For Iceberg source behavior and limitations, see [Ingest data from Iceberg tables](/iceberg/ingest-from-iceberg).
 
@@ -99,7 +99,7 @@ WITH (
 );
 ```
 
-If ADC comes from `GOOGLE_APPLICATION_CREDENTIALS` or a local ADC file, add `enable_config_load = 'true'` to the statement's `WITH` clause.
+If ADC comes from `GOOGLE_APPLICATION_CREDENTIALS` or a local ADC file, add `enable_config_load = true` to the statement's `WITH` clause.
 
 For other sink modes and options, see [Deliver data to Iceberg tables](/iceberg/deliver-to-iceberg).
 
@@ -115,5 +115,5 @@ For other sink modes and options, see [Deliver data to Iceberg tables](/iceberg/
 | `catalog.io_impl` | Set to `org.apache.iceberg.gcp.gcs.GCSFileIO` for the Java Iceberg catalog client. |
 | `warehouse.path` | For the supported single-bucket configuration, set to `gs://<bucket-name>`. This identifies the Lakehouse catalog and its storage bucket. |
 | `gcp.auth.scopes` | Optional comma-separated OAuth scopes. The default `https://www.googleapis.com/auth/cloud-platform` scope is sufficient for this setup. |
-| `enable_config_load` | In self-hosted deployments, set to `'true'` when GCS ADC must be loaded from environment variables or a local credential file. It is not required for VM metadata or GKE Workload Identity. |
+| `enable_config_load` | In self-hosted deployments, set to `true` when GCS ADC must be loaded from environment variables or a local credential file. It is not required for VM metadata or GKE Workload Identity. |
 | `gcs.credential` | Optional Base64-encoded service account JSON for GCS file I/O. It does not replace ADC for catalog authentication in this configuration. |
