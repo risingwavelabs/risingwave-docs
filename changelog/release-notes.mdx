@@ -11,6 +11,62 @@ description: This page summarizes changes in each version of RisingWave, includi
 
 </Update>
 
+<Update label="v3.2.0-rc.1" description="2026-12-15">
+
+This [release candidate](https://github.com/risingwavelabs/risingwave/releases/tag/v3.2.0-rc.1) is available for testing before the stable v3.2.0 release. Highlights since v3.1.0 include streaming pattern matching, automatic retention for cross-database materialized views, and new ways to read Iceberg tables. Some changes also shipped in v3.1 patch releases.
+
+## Breaking changes and upgrade notes
+
+- If you use `broadcast` as a bare table alias immediately before a join, write `AS broadcast` or quote the alias as `"broadcast"`. The parser now recognizes `BROADCAST` as a join modifier. [#26932](https://github.com/risingwavelabs/risingwave/pull/26932)
+- Check your license before creating Iceberg sinks with `enable_pk_index = 'true'` or Turbopuffer sinks. These require the `IcebergSinkWithPkIndex` and `TurbopufferSink` features, respectively. Iceberg sinks without a primary key index are unaffected by this license change. [#27970](https://github.com/risingwavelabs/risingwave/pull/27970) [#27939](https://github.com/risingwavelabs/risingwave/pull/27939)
+- Retune any nonzero `streaming.developer.project_expr_inflight_request_concurrency` value previously sized in chunks. The setting now limits visible rows in flight per asynchronous projection executor. The default of `0` leaves the row count unlimited. [#27785](https://github.com/risingwavelabs/risingwave/pull/27785)
+- Watermark filters now drop rows with a null event time. Operators using `EMIT ON WINDOW CLOSE` skip rows whose watermark column is null. Check nullable timestamps before relying on these rows in window results. [#28448](https://github.com/risingwavelabs/risingwave/pull/28448)
+- Fixes a race that could drop concurrent writes when arrangement backfill finished just before a barrier. Upgrading does not restore missing rows. Compare affected indexes and materialized views with their upstream data and recreate them if rows are missing. [#27532](https://github.com/risingwavelabs/risingwave/pull/27532)
+
+## SQL and streaming
+
+- Use `MATCH_RECOGNIZE` to find sequences of events within each partition of an append-only stream. A watermark on the ordering column lets RisingWave buffer out-of-order events and evaluate patterns in event-time order. [#26584](https://github.com/risingwavelabs/risingwave/pull/26584)
+- Cross-database materialized views now create implicit subscriptions and retain upstream changes based on downstream progress. You no longer need to create a subscription manually for each dependency. [#27195](https://github.com/risingwavelabs/risingwave/pull/27195)
+- Use a `BROADCAST` process-time temporal join to spread work across workers when many input rows share a join key. [#26932](https://github.com/risingwavelabs/risingwave/pull/26932)
+- For `RANGE` and `SESSION` windows with `EMIT ON WINDOW CLOSE`, a watermark can now close the last window even if no more rows arrive for that partition. [#27471](https://github.com/risingwavelabs/risingwave/pull/27471)
+- Use `KEY` in a changelog CTE to identify related changes and `DISTRIBUTED BY` to choose the columns used to distribute the generated changelog row IDs. [#27206](https://github.com/risingwavelabs/risingwave/pull/27206) [#27758](https://github.com/risingwavelabs/risingwave/pull/27758)
+- Inspect row distribution by grouping on the hidden `_rw_vnode` column. [#28001](https://github.com/risingwavelabs/risingwave/pull/28001)
+- Use `ai_decide` in batch queries and streaming materialized views to return typed answers from a remote model. Retries and recovery can repeat requests, and a remote outage can stall progress. [#27933](https://github.com/risingwavelabs/risingwave/pull/27933)
+- Fixes missing or duplicate rows when the optimizer converts predicates into scan ranges, and duplicate groups when batch hash aggregation spills to disk. Rerun affected queries and reconcile any results saved before upgrading. [#27767](https://github.com/risingwavelabs/risingwave/pull/27767) [#28283](https://github.com/risingwavelabs/risingwave/pull/28283)
+- Fixes a planner panic when snapshot backfill reads filtered, ordered materialized views through `UNION ALL`. [#28068](https://github.com/risingwavelabs/risingwave/pull/28068)
+
+## Iceberg
+
+- Choose the top-level columns to ingest in the column list of `CREATE SOURCE` or `CREATE TABLE`. Omit a column type to infer it from Iceberg or supply a type to validate it against the upstream schema. [#28086](https://github.com/risingwavelabs/risingwave/pull/28086)
+- Batch queries on append-only Iceberg engine tables now include pending inserts from the sink log store before the next Iceberg snapshot commit. [#26840](https://github.com/risingwavelabs/risingwave/pull/26840)
+- For merge-on-read sinks without an explicit `compaction.type`, RisingWave selects automatic compaction when licensed and full compaction otherwise. [#26831](https://github.com/risingwavelabs/risingwave/pull/26831)
+
+## Connectors and operations
+
+- Use `connector = 'mariadb-cdc'` to capture changes with the dedicated MariaDB connector. [#27335](https://github.com/risingwavelabs/risingwave/pull/27335)
+- Use `column.exclude.list` on CDC tables created with `(*)` to omit unwanted upstream columns from both snapshot and streaming reads. You cannot exclude primary key columns. [#27615](https://github.com/risingwavelabs/risingwave/pull/27615)
+- Improves Oracle CDC snapshot handling for large rows and wide `NUMBER` columns. [#28417](https://github.com/risingwavelabs/risingwave/pull/28417)
+- Query SQL Server directly from a batch query with the `mssql_query` table function. [#26843](https://github.com/risingwavelabs/risingwave/pull/26843)
+- Use `INCLUDE header` to read NATS message headers. HTTP sinks now support `method = 'PUT'` and still default to `POST`. [#26635](https://github.com/risingwavelabs/risingwave/pull/26635) [#26822](https://github.com/risingwavelabs/risingwave/pull/26822)
+- `REPLACE SINK` now supports exactly-once sinks, including Iceberg sinks with pending commits. [#26138](https://github.com/risingwavelabs/risingwave/pull/26138)
+- Inspect or change a node's log filters without restarting it using `risectl log get`, `risectl log set`, and `risectl log reset`. [#28012](https://github.com/risingwavelabs/risingwave/pull/28012)
+
+## Assets
+
+Run a single node with Docker.
+
+```bash
+docker run -it --pull=always -p 4566:4566 -p 5691:5691 risingwavelabs/risingwave:v3.2.0-rc.1 single_node
+```
+
+- Linux all-in-one package for [x86_64](https://github.com/risingwavelabs/risingwave/releases/download/v3.2.0-rc.1/risingwave-v3.2.0-rc.1-x86_64-unknown-linux-all-in-one.tar.gz) and [aarch64](https://github.com/risingwavelabs/risingwave/releases/download/v3.2.0-rc.1/risingwave-v3.2.0-rc.1-aarch64-unknown-linux-all-in-one.tar.gz)
+- Linux `risectl` for [x86_64](https://github.com/risingwavelabs/risingwave/releases/download/v3.2.0-rc.1/risectl-v3.2.0-rc.1-x86_64-unknown-linux.tar.gz) and [aarch64](https://github.com/risingwavelabs/risingwave/releases/download/v3.2.0-rc.1/risectl-v3.2.0-rc.1-aarch64-unknown-linux.tar.gz)
+- Source code as [ZIP](https://github.com/risingwavelabs/risingwave/archive/refs/tags/v3.2.0-rc.1.zip) or [tar.gz](https://github.com/risingwavelabs/risingwave/archive/refs/tags/v3.2.0-rc.1.tar.gz)
+
+[Full changelog from v3.1.0 to v3.2.0-rc.1](https://github.com/risingwavelabs/risingwave/compare/v3.1.0...v3.2.0-rc.1)
+
+</Update>
+
 <Update label="v3.1.2" description="2026-11-23">
 
 This release adds typed AI decisions to batch and streaming SQL, improves asynchronous streaming projections, connector recovery, and storage reliability, and updates the Java runtime requirements for Docker builds.
