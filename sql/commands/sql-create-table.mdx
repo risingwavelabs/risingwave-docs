@@ -8,7 +8,7 @@ Rows can be added using the [INSERT](/sql/commands/sql-insert) command. When cre
 <Note>
 
 
-If you choose not to persist the data from the source in RisingWave, use [CREATE SOURCE](/sql/commands/sql-create-source) instead. For more details about the differences between sources and tables, see [here](/ingestion/overview#table-with-connectors).
+If you choose not to persist the data from the source in RisingWave, use [CREATE SOURCE](/sql/commands/sql-create-source) instead. For more details about the differences between sources and tables, see [here](/ingestion/create-source-vs-create-table).
 </Note>
 
 ## Syntax
@@ -101,6 +101,10 @@ CREATE TABLE [ IF NOT EXISTS ] table_name (
 | **WITH** clause                   | Specify the connector settings here if trying to store all the source data. See the [Data ingestion](/ingestion/overview) page for the full list of supported source as well as links to specific connector pages detailing the syntax for each source.                                                                                                                                       |
 | **FORMAT** and **ENCODE** options | Specify the data format and the encoding format of the source data. To learn about the supported data formats, see [Data formats and encoding options](/ingestion/formats-and-encoding-options).                                                                                                                                                                                                                  |
 | **ENGINE** | Specify the Iceberg table engine to store data natively in the Iceberg format. For more information, see [Create and manage internal Iceberg tables](/iceberg/internal-iceberg-tables).                                                                                                                                                                                                                  |
+
+<Note>
+For a table with a connector, if an incoming record omits a non-primary-key column that has a `DEFAULT`, RisingWave uses the default value evaluated when the column was created or added. This includes CDC events buffered before an `ALTER TABLE ... ADD COLUMN` operation. An explicit `NULL` remains `NULL`, and an omitted non-primary-key column without a default is set to `NULL`.
+</Note>
 
 <Note>
 Please distinguish between the parameters set in the FORMAT and ENCODE options and those set in the WITH clause. Ensure that you place them correctly and avoid any misuse.
