@@ -243,9 +243,9 @@ When using a file source to read Parquet files, the schema must be defined accor
 | `timestamp(_, None)`    | timestamp    |
 
 <Note>
-By default, Parquet sources require case-sensitive column name matching. However, PostgreSQL converts unquoted column names to lowercase by default. To preserve case sensitivity when defining the schema, use double quotes around column names.
+By default, column names are case-sensitive. RisingWave converts unquoted names to lowercase, so use double quotes for names that contain uppercase letters, such as `"ID"`.
 
-Alternatively, you can set `parquet.case_insensitive = 'true'` in the source connector options to enable case-insensitive column matching. This allows you to use lowercase column names in your schema (e.g., `id`, `name`) even when the Parquet file has mixed-case column names (e.g., `ID`, `Name`). Exact-case matches take precedence. If there is no exact match, RisingWave uses a unique case-insensitive match. If several columns match, the column is filled with `NULL`.
+To ignore case instead, set `parquet.case_insensitive = 'true'` in the `WITH` clause. Exact matches are used first. If a column has no exact match and several names differ only in case, it is filled with `NULL`.
 </Note>
 
 ## Parameter reference
