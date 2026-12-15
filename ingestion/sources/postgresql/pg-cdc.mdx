@@ -553,6 +553,10 @@ Currently, RisingWave supports the `ALTER TABLE` command with the following oper
 * `ADD COLUMN [DEFAULT expr]`: Allows you to add a new column to an existing table. Parseable constant defaults are backfilled to existing rows. If RisingWave cannot parse the upstream default expression, including functions such as `now()` or `gen_random_uuid()` or unsupported constant expressions, it still adds the column, but existing rows receive `NULL` in that column. This fallback does not evaluate the upstream expression in RisingWave.
 * `DROP COLUMN`: Allows you to remove an existing column from a table.
 
+<Note>
+To substitute a value when reading these rows, use `COALESCE(new_column, fallback_value)` in your query. This also replaces any other `NULL` values in that column in the query result. It does not change stored data.
+</Note>
+
 During automatic schema changes, RisingWave maps PostgreSQL enum arrays, such
 as `mood_enum[]`, and arrays of user-defined composite types to `varchar[]`.
 Composite array elements are preserved in PostgreSQL text format.
