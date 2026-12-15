@@ -1,18 +1,10 @@
 ---
 title: "Sink data from RisingWave to HTTP endpoints"
+description: "Use the HTTP sink connector to send append-only data from RisingWave to an HTTP endpoint with either a static URL or a per-row dynamic URL."
 sidebarTitle: HTTP
-description: "This guide describes how to sink data from RisingWave to HTTP endpoints by sending append-only rows as POST requests."
 ---
 
-Use the HTTP sink connector to send RisingWave output to a generic HTTP service or webhook. RisingWave sends one `POST` request per row.
-
-## Prerequisites
-
-Before creating an HTTP sink, ensure the following:
-
-* The RisingWave cluster is running.
-* The target HTTP endpoint is reachable from RisingWave.
-* The target endpoint accepts `POST` requests and returns a `2xx` status code for successful writes.
+The HTTP sink sends payloads to the target endpoint using `POST`. Make sure the endpoint is reachable from RisingWave and returns a `2xx` status code for successful writes.
 
 ## Syntax
 
@@ -21,66 +13,97 @@ CREATE SINK [ IF NOT EXISTS ] sink_name
 [FROM sink_from | AS select_query]
 WITH (
    connector = 'http',
-   url = 'https://example.com/webhook',
-   type = 'append-only',
-   [ content_type = 'application/json', ]
-   [ header.<name> = 'value', ... ]
-   [ ignore_delete = 'true' ]
+   connector_parameter = 'value', ...
 );
 ```
 
-## Parameters
+## Basic parameters
 
 | Parameter | Description |
 | :--- | :--- |
-| `url` | **Required**. The absolute HTTP endpoint URL that RisingWave sends `POST` requests to. |
+| `url` | **Optional**. The target URL to POST data to. This is required when the sink outputs exactly one column. Do not set this option when the sink output includes a `url` column for dynamic per-row targets. |
+| `content_type` | **Optional**. The HTTP `Content-Type` header. If omitted, RisingWave uses `text/plain` for `varchar` payloads and `application/json` for `jsonb` payloads. |
+| `header.<name>` | **Optional**. Adds a custom HTTP header. For example, `header.authorization = 'Bearer <token>'`. |
 | `type` | **Required**. Must be `append-only`. |
-| `content_type` | **Optional**. Sets the `Content-Type` request header. If omitted, RisingWave uses `text/plain` for `varchar` payloads and `application/json` for `jsonb` payloads. |
-| `header.<name>` | **Optional**. Adds a custom HTTP request header. For example, `header.authorization = 'Bearer <token>'`. |
-| `ignore_delete` | **Optional**. Drops `DELETE` events and converts `UPDATE` events to `INSERT` before sending requests. Use this when the upstream is not append-only but you still want to emit insert-style payloads only. |
 
-## Upstream requirements
+## Sink output schema
 
-The HTTP sink accepts a narrow input shape:
+The HTTP sink supports two output shapes:
 
-* The upstream query must produce exactly one column.
-* That column must be `varchar` or `jsonb`.
-* The sink only supports append-only output. If the upstream can emit updates or deletes, set `ignore_delete = 'true'` to drop deletes and convert updates to inserts.
-* Schema changes are not supported for this connector.
+- **Single-column sink**: Output exactly one column of type `varchar` or `jsonb`, and set `WITH (url = '...')`.
+- **Dynamic URL sink**: Output columns named `payload` and `url`. The `payload` column must be `varchar` or `jsonb`, and the `url` column must be `varchar`.
 
-## Example: send plain text payloads
+For multi-column HTTP sinks, only `payload` and `url` are allowed. When using a dynamic URL sink, do not also set the `url` option in the `WITH` clause.
+
+## Examples
+
+The following examples use append-only upstream data.
+
+### Static URL
+
+```sql
+CREATE TABLE http_events (
+  payload jsonb
+) APPEND ONLY;
+
+CREATE SINK http_sink
+FROM http_events
+WITH (
+  connector = 'http',
+  url = 'https://example.com/events',
+  type = 'append-only'
+);
+```
+
+### Plain text with a static URL
+
+For a `varchar` payload, the default content type is `text/plain`. Replace the example URL with your endpoint.
 
 ```sql
 CREATE TABLE webhook_events (
   payload varchar
-);
+) APPEND ONLY;
 
 CREATE SINK webhook_sink
 FROM webhook_events
 WITH (
   connector = 'http',
   url = 'https://example.com/webhook',
-  type = 'append-only',
-  header.x-api-key = 'demo-key'
-);
-```
-
-Each inserted row is sent as the HTTP request body. For `varchar` payloads, the default `Content-Type` is `text/plain`.
-
-## Example: send JSON payloads
-
-```sql
-CREATE TABLE order_events (
-  payload jsonb
-);
-
-CREATE SINK order_webhook_sink
-FROM order_events
-WITH (
-  connector = 'http',
-  url = 'https://example.com/orders',
   type = 'append-only'
 );
 ```
 
-For `jsonb` payloads, RisingWave uses `application/json` by default.
+### Dynamic URL from a sink column
+
+```sql
+CREATE TABLE http_events_dynamic (
+  payload jsonb,
+  url varchar
+) APPEND ONLY;
+
+CREATE SINK dynamic_http_sink
+FROM http_events_dynamic
+WITH (
+  connector = 'http',
+  type = 'append-only'
+);
+```
+
+### Dynamic URL with `CREATE SINK AS SELECT`
+
+```sql
+CREATE TABLE source_events_append_only (
+  event_body jsonb,
+  workspace_id varchar
+) APPEND ONLY;
+
+CREATE SINK dynamic_query_http_sink AS
+SELECT
+  event_body AS payload,
+  format('https://example.com/workspaces/%s/events', workspace_id) AS url
+FROM source_events_append_only
+WITH (
+  connector = 'http',
+  type = 'append-only'
+);
+```
