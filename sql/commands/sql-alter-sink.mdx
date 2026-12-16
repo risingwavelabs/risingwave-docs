@@ -231,6 +231,12 @@ ALTER SINK my_opensearch_sink CONNECTOR WITH (
   'concurrent_requests' = '2'
 );
 
+-- Limit each writer transaction to 64 MiB on a decoupled StarRocks sink.
+-- Requires a build with RisingWave PR #27787.
+ALTER SINK my_starrocks_sink CONNECTOR WITH (
+  'starrocks.max_transaction_size_bytes' = '67108864'
+);
+
 -- Change the routing policy of a Pulsar sink
 ALTER SINK my_pulsar_sink CONNECTOR WITH (
   'properties.routing.mode' = 'round_robin'
