@@ -45,6 +45,8 @@ The `ORDER BY` clause in the `CREATE MATERIALIZED VIEW` statement is allowed but
 
 5. You can specify `backfill_order` in the `WITH` clause to control the backfill order for different upstream relations. Use the `->` operator to define dependencies between tables. The left relation will be fully backfilled before the right relation begins.
 
+    An edge can reference a view. RisingWave expands the view to the tables and shared sources that it reads, including through nested views. For example, if `v` reads `t1` and `t2`, `FIXED(v -> t3)` applies both `t1 -> t3` and `t2 -> t3`.
+
     ```sql
     CREATE MATERIALIZED VIEW m1
     WITH (backfill_order = FIXED(t1 -> t2, t2 -> t3))
@@ -80,6 +82,7 @@ The `ORDER BY` clause in the `CREATE MATERIALIZED VIEW` statement is allowed but
     <Note>
     - The `backfill_order` feature is currently in **technical preview** stage.
     - It is supported only for `MATERIALIZED VIEW`.
+    - A view referenced in `backfill_order` must be used in the materialized view query and must read at least one table or shared source.
     - Backfill order recovery is not supported for background ddl. If a backfilling job restarts, the specified order will be lost, and all tables will backfill concurrently.
     - Cross-database scans inside the `backfill_order` clause are not supported.
     </Note>
