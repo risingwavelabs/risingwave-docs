@@ -7,6 +7,7 @@ description: This page summarizes changes in each version of RisingWave, includi
 
 ## SQL and streaming
 
+- Outer joins no longer propagate a watermark for columns from a side that can be padded with `NULL`. `EMIT ON WINDOW CLOSE` on such a column now returns a planning error instead of silently omitting unmatched rows; use the corresponding watermark column from the preserved side. For full outer joins, `EMIT ON WINDOW CLOSE` over the join columns now returns an error instead of panicking. Existing streaming jobs retain the previous behavior until recreated, except affected ASOF join jobs that previously stalled now begin emitting. ASOF joins now propagate the smaller of the two input watermarks on the larger side of the inequality, and `MIN` or `MAX` over an ASOF join correctly handles closer matches. Because ASOF joins are no longer considered append-only, append-only sinks over them require `force_append_only = 'true'`. [#28160](https://github.com/risingwavelabs/risingwave/pull/28160)
 - Fixes a planner panic when creating materialized views with snapshot backfill over filtered, ordered upstream materialized views combined with `UNION ALL`. [#28068](https://github.com/risingwavelabs/risingwave/pull/28068)
 
 </Update>
