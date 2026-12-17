@@ -248,7 +248,7 @@ CREATE TABLE orders_lake (
 For internal tables, automatic compaction is enabled by default. Change settings with `ALTER TABLE ... CONNECTOR WITH (...)`, not on the internal sink. Internal tables without the PK index reject floating-point and composite (for example, struct) primary key columns because equality deletes cannot use them. Tables with the PK index never write equality deletes, so this check does not apply.
 
 <Note>
-Schema changes are not yet supported for internal Iceberg tables with the PK index. `ALTER TABLE ... ADD COLUMN` on these tables is rejected. Support is planned for a future release.
+Schema changes are not yet supported for internal Iceberg tables with the PK index. `ALTER TABLE ... ADD COLUMN` and `ALTER TABLE ... DROP COLUMN` on these tables are rejected. Support is planned for a future release.
 </Note>
 
 ## Maintenance
@@ -276,7 +276,7 @@ PK-index sinks use the same [maintenance](/iceberg/maintenance) framework as oth
 
 ### Unsupported features
 
-- Schema changes. Sinks reject `auto.schema.change = 'true'`, and internal Iceberg tables reject `ALTER TABLE ... ADD COLUMN`. See [Internal Iceberg tables](#internal-iceberg-tables).
+- Schema changes. Sinks reject `auto.schema.change = 'true'`, and internal Iceberg tables reject `ALTER TABLE ... ADD COLUMN` and `DROP COLUMN`. See [Internal Iceberg tables](#internal-iceberg-tables).
 - `REPLACE SINK`. The index must be rebuilt from a snapshot, so drop and recreate the sink instead.
 - Skipping the snapshot with `snapshot = false` or `since_timestamp`.
 - User-specified `primary_key`, copy-on-write, `force_append_only`, and Iceberg format V1.
