@@ -59,7 +59,7 @@ Compaction rewrites data files, so rows move to new files and positions. For PK-
 2. The sink applies the result. It updates the PK index to point at the rewritten files and carries over any deletes that happened while compaction was running.
 3. RisingWave commits the rewrite and those deletes together.
 
-Ingestion for that sink briefly pauses while a compaction result is applied. Compaction selects data files whose share of deleted rows reaches `compaction.delete_ratio_percent` (default `30`). See [Maintenance](#maintenance).
+Ingestion for that sink briefly pauses while a compaction result is applied. Which files are rewritten depends on `compaction.type`. See [Maintenance](#maintenance).
 
 ## When to use it
 
@@ -73,6 +73,7 @@ Use the PK index when:
 Do not use it when:
 
 - The stream is append-only. Use an append-only sink; there are no deletes to track.
+- The target Iceberg table already contains data. The sink cannot index existing rows. See [Requirements](#requirements).
 - Other engines also write to, delete from, compact, or relocate the Iceberg table. The index tracks only the files RisingWave writes. See [Limitations](#limitations-and-considerations).
 - You need copy-on-write, a user-chosen `primary_key` that differs from the stream key, or `auto.schema.change`.
 - Your readers support only Iceberg format V1.
@@ -89,6 +90,7 @@ To decide, compare the extra RisingWave state (one index entry per live row) and
 | `format_version` | `2` (default) or `3`. An existing target table must also be V2 or later. |
 | `primary_key` | Must not be set. RisingWave derives the key from the upstream stream key. |
 | `force_append_only` | Must not be `true`. |
+| Target table | Must be new or empty. The sink does not index rows that already exist in the Iceberg table. It backfills the upstream data as new rows, so existing rows with the same keys become duplicates that later updates and deletes cannot remove. |
 | `create_table_if_not_exists` | Must be `'true'` if the derived key includes hidden columns. See [Choose the primary key](#choose-the-primary-key). |
 | Snapshot backfill | Always used. `snapshot = false` and `since_timestamp` are rejected. |
 | Compaction | Automatic compaction (`enable_compaction = true`) requires a [dedicated Iceberg compactor](/iceberg/deploy-iceberg-compactor). |
@@ -180,18 +182,22 @@ NOTICE:  Iceberg pk-index sink `orders_enriched_sink`: the iceberg primary key w
 ```sql
 INSERT INTO customers VALUES (1, 'Alice', 'gold'), (2, 'Bob', 'silver');
 INSERT INTO orders VALUES (100, 1, 50, 'paid'), (101, 1, 5, 'paid'), (200, 2, 30, 'pending');
+FLUSH;
 
 UPDATE orders SET status = 'paid' WHERE order_id = 200;
 DELETE FROM orders WHERE order_id = 101;
 UPDATE customers SET tier = 'platinum' WHERE customer_id = 1;
+FLUSH;
 ```
 
-The last statement updates every order of customer 1. The sink turns each one into a position delete plus a new row.
+By default, RisingWave does not guarantee read-after-write consistency for DML, so the `FLUSH` after the inserts makes sure the following `UPDATE` and `DELETE` statements see the new rows. See [`SET RW_IMPLICIT_FLUSH`](/sql/commands/sql-set-rw-implicit-flush).
+
+The last `UPDATE` changes every order of customer 1. The sink turns each one into a position delete plus a new row.
 
 </Step>
 <Step title="Verify the result">
 
-After the next commit, read the table through an Iceberg source and inspect its files:
+`FLUSH` does not wait for the Iceberg commit. After the next commit, which happens every `commit_checkpoint_interval` checkpoints, read the table through an Iceberg source and inspect its files:
 
 ```sql
 CREATE SOURCE orders_enriched_check
@@ -258,7 +264,8 @@ PK-index sinks use the same [maintenance](/iceberg/maintenance) framework as oth
 | Option | Behavior with the PK index |
 | :-- | :-- |
 | `enable_compaction`, `compaction_interval_sec`, `compaction.trigger_snapshot_count`, `compaction.target_file_size_mb` | Apply as usual. |
-| `compaction.delete_ratio_percent` | Selects data files whose deleted-row share is at least this percentage. Range `1`–`100`. Default: `30`. |
+| `compaction.type` | Supported as for other merge-on-read sinks. Default: `auto` when the `IcebergCompaction` license feature is available, otherwise `full`. |
+| `compaction.delete_ratio_percent` | For `auto` and `files-with-delete`, selects data files with deletes whose deleted-row share is at least this percentage. `auto` can also rewrite small files below this threshold, and `full` rewrites all data files regardless of it. Range `1`–`100`. Default: `30`. |
 | `compaction.max_snapshots_num`, `compaction.delete_files_count_threshold` | Have no effect. These cannot be changed with `ALTER`. |
 | `compaction.write_parquet_compression`, `compaction.write_parquet_max_row_group_rows`, `compaction.write_parquet_max_row_group_bytes` | Set them when you create the sink. They cannot be changed with `ALTER`. |
 | `commit_checkpoint_interval` | Can be changed with `ALTER` while the sink is running. Pending changes are kept. |
@@ -277,7 +284,7 @@ PK-index sinks use the same [maintenance](/iceberg/maintenance) framework as oth
 ### Unsupported features
 
 - Schema changes. Sinks reject `auto.schema.change = 'true'`, and internal Iceberg tables reject `ALTER TABLE ... ADD COLUMN` and `DROP COLUMN`. See [Internal Iceberg tables](#internal-iceberg-tables).
-- `REPLACE SINK`. The index must be rebuilt from a snapshot, so drop and recreate the sink instead.
+- `REPLACE SINK`. The index must be rebuilt from a snapshot. To change the sink, drop it and create a new one that writes to a new or empty Iceberg table.
 - Skipping the snapshot with `snapshot = false` or `since_timestamp`.
 - User-specified `primary_key`, copy-on-write, `force_append_only`, and Iceberg format V1.
 - `VARIANT` primary key columns. This applies to all upsert Iceberg sinks.
