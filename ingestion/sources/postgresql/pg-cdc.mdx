@@ -152,6 +152,56 @@ debezium.schema.history.internal.skip.unparseable.ddl = 'true'
 
 If you are configuring PostgreSQL 17 standby promotion, set `debezium.slot.failover = 'true'` when RisingWave creates the replication slot. This maps to Debezium's `slot.failover=true` setting so PostgreSQL creates a failover logical slot. If the slot already exists, this property does not modify it.
 
+## Read CDC from a physical standby
+
+RisingWave can read both the initial snapshot and the logical change stream from the same PostgreSQL physical standby. This offloads both workloads from the primary without requiring RisingWave to connect to the primary. PostgreSQL 16 or later is required.
+
+Use a stable endpoint that always resolves to one replica. Do not use a load-balanced reader endpoint, because snapshot queries and replication connections might reach servers with different replay positions and replication slots.
+
+To configure CDC from a physical standby:
+
+1. Set `wal_level = logical` on the primary and standby, configure enough replication slots and WAL senders, and set `hot_standby_feedback = on` on the standby. Use a physical replication slot between the primary and standby to protect catalog history across disconnects.
+2. On the primary, grant the CDC user replication and table read privileges and create the publication, for example, `CREATE PUBLICATION orders_pub FOR TABLE public.orders`. Wait until the standby has replayed this DDL. Make future publication changes on the primary as well, including adding a table before creating its RisingWave table.
+3. Point the RisingWave source at the standby and give each source a unique logical replication slot. RisingWave can create the logical slot on the standby. On an idle primary, run `SELECT pg_log_standby_snapshot()` on the primary while the slot is being created to speed up initialization.
+
+For RDS for PostgreSQL, use version 16.1 or later, set `rds.logical_replication = 1` on both instances, and apply the parameter changes before creating the source. See [Using logical replication for read replicas](https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/USER_PostgreSQL.Replication.ReadReplicas.LogicalDecoding.html) in the RDS documentation.
+
+Create the source with the standby endpoint and the publication created on the primary:
+
+```sql
+CREATE SOURCE orders_source WITH (
+    connector = 'postgres-cdc',
+    hostname = 'orders-replica.example.com',
+    port = '5432',
+    username = 'cdc_reader',
+    password = 'your_password',
+    database.name = 'shop',
+    publication.name = 'orders_pub',
+    publication.create.enable = 'false',
+    slot.name = 'rw_orders'
+);
+
+CREATE TABLE orders (*)
+FROM orders_source TABLE 'public.orders';
+```
+
+For a table with an initial snapshot, the publication must include all rows and publish inserts, updates, and deletes. If the publication filters rows or omits operations, disable the snapshot to consume only future changes:
+
+```sql
+CREATE TABLE orders (*) WITH (snapshot = 'false')
+FROM orders_source TABLE 'public.orders';
+```
+
+RisingWave uses the standby's replay LSN as the backfill boundary because received WAL can contain changes that are not yet visible to SQL queries. The difference between the `pg_cdc_upstream_max_lsn` and `pg_cdc_confirmed_flush_lsn` metrics measures the local logical replication slot lag in bytes. Monitor physical replication lag separately on the primary, along with retained WAL on both servers and replication slot conflicts on the standby.
+
+If published tables are idle while other tables generate WAL, the logical slot might retain WAL. You can schedule the following statement externally on the primary in the published database to advance the slot. RisingWave does not need primary credentials.
+
+```sql
+SELECT pg_logical_emit_message(true, 'heartbeat', now()::text);
+```
+
+After promotion or replica replacement, verify that the endpoint still targets the intended server and that the original slot remains valid and continuous before resuming ingestion. A new slot with the same name on another replica does not guarantee continuity. If the slot was invalidated or the required WAL is no longer available, recreate the source and backfill its tables.
+
 ## High availability and standby promotion
 
 If you use PostgreSQL high availability (HA) and plan to promote a standby, RisingWave direct CDC can continue after failover only if all of the following are true:
