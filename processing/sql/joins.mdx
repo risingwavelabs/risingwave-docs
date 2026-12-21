@@ -275,7 +275,7 @@ SELECT ... FROM <table_expression> [AS <alias>]
 - The join type is INNER JOIN or LEFT JOIN.
 - The join condition must include the key columns that form the distribution key of the lookup table (right table expression).
 - Use `DESCRIBE <table_name>` to view the table's key information.
-- You can create an index on the lookup table to facilitate the temporal join if the required key columns are not part of the primary key.
+- You can create an index on the lookup table to facilitate the temporal join if the required key columns are not part of the primary key. For the fastest lookups, index exactly the columns that the join condition matches. See [How to decide the index columns](/processing/indexes#how-to-decide-the-index-columns).
 - If many left-side rows share the same lookup key, use `BROADCAST`, as in `BROADCAST LEFT JOIN`, to spread the load across the join. This uses more network and memory, because updates to the lookup table are sent to every parallel instance of the join. Added in v3.1.1.
 
 </Note>
