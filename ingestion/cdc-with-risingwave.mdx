@@ -101,6 +101,8 @@ WITH (snapshot = 'false')
 FROM pg_src TABLE 'public.orders';
 ```
 
+Each downstream streaming job reads only changes that arrive after that job starts. To query the current state of the upstream table, use a CDC table instead. See [CDC table sources](/sql/commands/sql-create-source#cdc-table-sources) for limitations and examples.
+
 Typical uses are forwarding changes to an upsert-capable sink, or using `AS CHANGELOG` to process each change as an append-only event.
 
 For a passthrough sink with stateless transformations, assume `orders_cdc` has columns `id INT PRIMARY KEY`, `customer_id INT`, and `amount INT`. Create the downstream PostgreSQL table as shown in the [sink example](/sql/commands/sql-create-source#use-case-forward-changes-to-an-upsert-sink), then run this in RisingWave:
