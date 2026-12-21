@@ -1,0 +1,324 @@
+---
+title: "Iceberg upsert sinks with a primary key index"
+sidebarTitle: "Primary key index"
+description: "Write updates and deletes to Iceberg as position deletes or deletion vectors instead of equality deletes by letting RisingWave maintain a primary key index."
+---
+
+By default, an upsert Iceberg sink in merge-on-read mode records each update and delete as an **equality delete**: a file that says "remove any row whose key equals X". Iceberg readers must then match those keys against older data files on every query.
+
+With `enable_pk_index = 'true'`, RisingWave keeps a **primary key index (PK index)**. The index tracks the exact data file and row position of every live row. RisingWave can then record an update or delete as a **position delete**, which says "remove row N of file F". The Iceberg table never contains equality deletes.
+
+This page complements [Deliver data to Iceberg tables](/iceberg/deliver-to-iceberg) and [Iceberg write modes](/iceberg/write-modes). It covers only what is specific to the PK index.
+
+<Note>
+**Version notes**
+- Available since v3.1.0 for Iceberg format V2 and V3 tables.
+- Starting in v3.2.0, the PK index requires the `IcebergSinkWithPkIndex` license feature. Iceberg sinks without the PK index are not affected. See [RisingWave premium features](/get-started/premium-features).
+</Note>
+
+## Why use a primary key index
+
+An upsert sink has to tell Iceberg which old row version an update or delete replaces. Iceberg offers three ways to do that:
+
+| Approach | What RisingWave writes | Trade-off |
+| :-- | :-- | :-- |
+| Merge-on-read (default) | Data files plus **equality delete** files keyed by the primary key. | Writes are cheap. Every reader must compare equality deletes with all older data files, which gets slower as deletes accumulate. Support for equality deletes varies across query engines. |
+| [Copy-on-write](/iceberg/write-modes#copy-on-write-cow) | Delete files on an ingestion branch, which compaction periodically rewrites into clean data files on the main branch. | Readers see delete-free data. Changes become visible only after compaction, and data files are rewritten repeatedly. |
+| Merge-on-read **with PK index** | Data files plus **position deletes**: Parquet position delete files in V2, or deletion vectors in V3. | Readers apply positional deletes without key comparisons, and changes are visible at every commit. RisingWave pays for this with extra state and a lookup for each update or delete. |
+
+The PK index moves the cost of locating old rows from every Iceberg reader to the RisingWave writer, and the writer pays it only once.
+
+## How it works
+
+### Key concepts
+
+- **Primary key index.** This is a RisingWave internal state table, persisted like other streaming state. It maps each primary key to the data file and row position of the row's current version. It holds one entry per live row in the Iceberg table.
+- **Derived primary key.** The Iceberg primary key is always the stream key of the sink's upstream query. You cannot set it with `primary_key`. See [Choose the primary key](#choose-the-primary-key).
+- **Position deletes.**
+  - **V2:** RisingWave writes Parquet position delete files, each scoped to a single data file.
+  - **V3:** RisingWave writes deletion vectors in Puffin files.
+  - In both versions, each data file has at most one current delete file. When more rows of a file are deleted, RisingWave merges them into a replacement delete file.
+
+### Data flow
+
+For each change from the upstream query, the sink does the following:
+
+1. **Insert.** RisingWave appends the row to a new Parquet data file and records `key → (file, position)` in the PK index.
+2. **Delete.** RisingWave looks up the key in the PK index and records a position delete for the stored file and position. It then removes the index entry.
+3. **Update.** RisingWave handles an update as a delete of the old version followed by an insert of the new one. It never rewrites the old data file.
+
+Writers are sharded by primary key, so every key is always handled by the same parallel writer. A second stage groups the deleted positions by data file and merges them with that file's existing delete file.
+
+At each sink commit, which occurs every `commit_checkpoint_interval` checkpoints, the meta node commits the new data files and delete files to Iceberg in one snapshot. It then persists the matching PK index state. Commits are tracked so that recovery neither loses nor duplicates them. As with other Iceberg sinks, changes are visible to Iceberg readers only after the commit. `FLUSH` does not wait for it.
+
+### Compaction
+
+Compaction rewrites data files, so rows move to new files and positions. For PK-index sinks, RisingWave coordinates compaction with the running sink:
+
+1. A dedicated Iceberg compactor rewrites the files but does not commit the result itself.
+2. The sink applies the result. It updates the PK index to point at the rewritten files and carries over any deletes that happened while compaction was running.
+3. RisingWave commits the rewrite and those deletes together.
+
+Ingestion for that sink briefly pauses while a compaction result is applied. Which files are rewritten depends on `compaction.type`. See [Maintenance](#maintenance).
+
+## When to use it
+
+Use the PK index when:
+
+- The sink receives frequent updates or deletes, such as from CDC tables, joins, or aggregations, and the Iceberg table is queried while those changes arrive.
+- Your query engines read position deletes (V2) or deletion vectors (V3) efficiently but handle equality deletes poorly or not at all.
+- You want changes to be visible at every commit without waiting for copy-on-write compaction.
+- You want to read the table back incrementally with a RisingWave [Iceberg source with `streaming_updates = 'true'`](/iceberg/ingest-from-iceberg#stream-updates-and-deletes), which supports only tables written by a PK-index sink.
+
+Do not use it when:
+
+- The stream is append-only. Use an append-only sink; there are no deletes to track.
+- The target Iceberg table already contains data. The sink cannot index existing rows. See [Requirements](#requirements).
+- Other engines also write to, delete from, compact, or relocate the Iceberg table. The index tracks only the files RisingWave writes. See [Limitations](#limitations-and-considerations).
+- You need copy-on-write, a user-chosen `primary_key` that differs from the stream key, or `auto.schema.change`.
+- Your readers support only Iceberg format V1.
+
+To decide, compare the extra RisingWave state (one index entry per live row) and the per-change lookups against how often the table is read and how much your readers currently pay to apply equality deletes.
+
+## Requirements
+
+| Requirement | Details |
+| :-- | :-- |
+| License | The `IcebergSinkWithPkIndex` feature must be available. |
+| `type` | Must be `'upsert'`. |
+| `write_mode` | Must be `'merge-on-read'`, which is the default. |
+| `format_version` | `2` (default) or `3`. An existing target table must also be V2 or later. |
+| `primary_key` | Must not be set. RisingWave derives the key from the upstream stream key. |
+| `force_append_only` | Must not be `true`. |
+| Target table | Must be new or empty. The sink does not index rows that already exist in the Iceberg table. It backfills the upstream data as new rows, so existing rows with the same keys become duplicates that later updates and deletes cannot remove. |
+| `create_table_if_not_exists` | Must be `'true'` if the derived key includes hidden columns. See [Choose the primary key](#choose-the-primary-key). |
+| Snapshot backfill | Always used. `snapshot = false` and `since_timestamp` are rejected. |
+| Compaction | Automatic compaction (`enable_compaction = true`) requires a [dedicated Iceberg compactor](/iceberg/deploy-iceberg-compactor). |
+
+All other sink parameters, including catalog, storage, `partition_by`, and `commit_checkpoint_interval`, work as described in [Deliver data to Iceberg tables](/iceberg/deliver-to-iceberg).
+
+## Choose the primary key
+
+The Iceberg primary key is the full stream key of the sink's input. For a table, this is its primary key. For a materialized view or a `CREATE SINK ... AS SELECT` query, it is derived from the query. A join, for example, usually includes keys from both sides. When you create the sink, RisingWave reports the derived key in a notice:
+
+```
+NOTICE:  Iceberg pk-index sink `orders_sink`: the iceberg primary key was automatically derived from the upstream stream key as (order_id,customer_id).
+```
+
+To check the key in advance, run `DESCRIBE` on the upstream materialized view or table. The `primary key` row shows the stream key.
+
+Part of the stream key can be **hidden**: a join key you did not select, or the `_row_id` column of a table without a primary key. RisingWave adds these columns to the Iceberg table under generated names such as `"my_mv.orders.customer_id"`. Adding columns is possible only when RisingWave creates the table, so `create_table_if_not_exists = 'true'` is required in that case.
+
+To keep the Iceberg schema clean:
+
+- Select every stream key column explicitly in the upstream query. For a join, select the key column from the side that contributes it, such as `o.customer_id` instead of `c.customer_id`, and check the result with `DESCRIBE`.
+- Define a primary key on source tables instead of relying on `_row_id`.
+
+## Example
+
+This example enriches orders with customer data and keeps the result up to date in an Iceberg V2 table.
+
+<Steps>
+<Step title="Create the upstream tables and materialized view">
+
+```sql
+CREATE TABLE customers (
+    customer_id INT PRIMARY KEY,
+    name VARCHAR,
+    tier VARCHAR
+);
+
+CREATE TABLE orders (
+    order_id BIGINT PRIMARY KEY,
+    customer_id INT,
+    amount DECIMAL,
+    status VARCHAR
+);
+
+CREATE MATERIALIZED VIEW orders_enriched AS
+SELECT o.order_id, o.customer_id, c.name, c.tier, o.amount, o.status
+FROM orders o
+JOIN customers c ON o.customer_id = c.customer_id;
+```
+
+`DESCRIBE orders_enriched` shows `primary key | order_id, customer_id`, and both columns are selected, so the Iceberg table gets no hidden columns.
+
+</Step>
+<Step title="Create the PK-index sink">
+
+```sql
+CREATE SINK orders_enriched_sink FROM orders_enriched
+WITH (
+    connector = 'iceberg',
+    type = 'upsert',
+    enable_pk_index = 'true',
+    format_version = '2',            -- or '3' for deletion vectors
+    create_table_if_not_exists = 'true',
+    commit_checkpoint_interval = 60,
+
+    catalog.type = 'rest',
+    catalog.uri = 'http://rest-catalog:8181',
+    warehouse.path = 's3://my-bucket/warehouse',
+    database.name = 'analytics',
+    table.name = 'orders_enriched',
+    s3.region = 'us-west-2',
+    s3.access.key = 'your-access-key',
+    s3.secret.key = 'your-secret-key',
+
+    enable_compaction = true,
+    compaction_interval_sec = 3600
+);
+```
+
+RisingWave reports the derived key:
+
+```
+NOTICE:  Iceberg pk-index sink `orders_enriched_sink`: the iceberg primary key was automatically derived from the upstream stream key as (order_id,customer_id).
+```
+
+</Step>
+<Step title="Change the data">
+
+```sql
+INSERT INTO customers VALUES (1, 'Alice', 'gold'), (2, 'Bob', 'silver');
+INSERT INTO orders VALUES (100, 1, 50, 'paid'), (101, 1, 5, 'paid'), (200, 2, 30, 'pending');
+FLUSH;
+
+UPDATE orders SET status = 'paid' WHERE order_id = 200;
+DELETE FROM orders WHERE order_id = 101;
+UPDATE customers SET tier = 'platinum' WHERE customer_id = 1;
+FLUSH;
+```
+
+By default, RisingWave does not guarantee read-after-write consistency for DML, so the `FLUSH` after the inserts makes sure the following `UPDATE` and `DELETE` statements see the new rows. See [`SET RW_IMPLICIT_FLUSH`](/sql/commands/sql-set-rw-implicit-flush).
+
+The last `UPDATE` changes every order of customer 1. The sink turns each one into a position delete plus a new row.
+
+</Step>
+<Step title="Verify the result">
+
+`FLUSH` does not wait for the Iceberg commit. After the next commit, which happens every `commit_checkpoint_interval` checkpoints, read the table through an Iceberg source and inspect its files:
+
+```sql
+CREATE SOURCE orders_enriched_check
+WITH (
+    connector = 'iceberg',
+    catalog.type = 'rest',
+    catalog.uri = 'http://rest-catalog:8181',
+    warehouse.path = 's3://my-bucket/warehouse',
+    database.name = 'analytics',
+    table.name = 'orders_enriched',
+    s3.region = 'us-west-2',
+    s3.access.key = 'your-access-key',
+    s3.secret.key = 'your-secret-key'
+);
+
+SELECT order_id, customer_id, tier, amount, status
+FROM orders_enriched_check ORDER BY order_id;
+```
+
+```
+ order_id | customer_id |   tier   |    amount     | status
+----------+-------------+----------+---------------+--------
+      100 |           1 | platinum | 50.0000000000 | paid
+      200 |           2 | silver   | 30.0000000000 | paid
+```
+
+```sql
+SELECT content, file_format, count(*) AS files
+FROM rw_iceberg_files
+WHERE source_name = 'orders_enriched_check'
+GROUP BY content, file_format;
+```
+
+The result contains `Data` and `PositionDeletes` files and no `EqualityDeletes`. For a V3 table, the position deletes use the `puffin` format.
+
+</Step>
+</Steps>
+
+### Internal Iceberg tables
+
+[Internal Iceberg tables](/iceberg/internal-iceberg-tables) accept the same option. The table's primary key becomes the Iceberg primary key.
+
+```sql
+CREATE TABLE orders_lake (
+    order_id BIGINT PRIMARY KEY,
+    customer_id INT,
+    amount DECIMAL
+) WITH (
+    enable_pk_index = 'true',
+    format_version = 3
+) ENGINE = iceberg;
+```
+
+For internal tables, automatic compaction is enabled by default. Change settings with `ALTER TABLE ... CONNECTOR WITH (...)`, not on the internal sink. Internal tables without the PK index reject floating-point and composite (for example, struct) primary key columns because equality deletes cannot use them. Tables with the PK index never write equality deletes, so this check does not apply.
+
+<Note>
+Schema changes are not yet supported for internal Iceberg tables with the PK index. `ALTER TABLE ... ADD COLUMN` and `ALTER TABLE ... DROP COLUMN` on these tables are rejected. Support is planned for a future release.
+</Note>
+
+## Maintenance
+
+PK-index sinks use the same [maintenance](/iceberg/maintenance) framework as other Iceberg sinks, with these differences:
+
+| Option | Behavior with the PK index |
+| :-- | :-- |
+| `enable_compaction`, `compaction_interval_sec`, `compaction.trigger_snapshot_count`, `compaction.target_file_size_mb` | Apply as usual. |
+| `compaction.type` | Supported as for other merge-on-read sinks. Default: `auto` when the `IcebergCompaction` license feature is available, otherwise `full`. |
+| `compaction.delete_ratio_percent` | For `auto` and `files-with-delete`, selects data files with deletes whose deleted-row share is at least this percentage. `auto` can also rewrite small files below this threshold, and `full` rewrites all data files regardless of it. Range `1`–`100`. Default: `30`. |
+| `compaction.max_snapshots_num`, `compaction.delete_files_count_threshold` | Have no effect. These cannot be changed with `ALTER`. |
+| `compaction.write_parquet_compression`, `compaction.write_parquet_max_row_group_rows`, `compaction.write_parquet_max_row_group_bytes` | Set them when you create the sink. They cannot be changed with `ALTER`. |
+| `commit_checkpoint_interval` | Can be changed with `ALTER` while the sink is running. Pending changes are kept. |
+| Snapshot expiration, manifest rewrite, orphan file cleanup | Apply as usual. |
+
+`VACUUM FULL` runs a compaction task and waits until the sink has applied it. View scheduled compaction in `rw_iceberg_compaction_schedules`.
+
+## Limitations and considerations
+
+### Correctness
+
+- **RisingWave must be the only writer.** The PK index knows only the files that this sink wrote and the compactions that RisingWave coordinated. If another engine writes rows, deletes rows, compacts, or rewrites files in the table, deletes can silently miss their target rows or deleted rows can reappear. Use RisingWave's own maintenance instead of external compaction jobs.
+- **Do not change the table's data location.** Do not change the table location or the `write.data.path` or `write.folder-storage.path` properties after the sink is created. The index stores file identifiers relative to the data location, so after a move, deletes silently have no effect.
+- **External schema or partition evolution fails the commit.** If another tool changes the schema or partition spec, the sink stops committing and reports an error.
+
+### Unsupported features
+
+- Schema changes. Sinks reject `auto.schema.change = 'true'`, and internal Iceberg tables reject `ALTER TABLE ... ADD COLUMN` and `DROP COLUMN`. See [Internal Iceberg tables](#internal-iceberg-tables).
+- `REPLACE SINK`. The index must be rebuilt from a snapshot. To change the sink, drop it and create a new one that writes to a new or empty Iceberg table.
+- Skipping the snapshot with `snapshot = false` or `since_timestamp`.
+- User-specified `primary_key`, copy-on-write, `force_append_only`, and Iceberg format V1.
+- `VARIANT` primary key columns. This applies to all upsert Iceberg sinks.
+
+### Performance and cost
+
+- **State size.** The index stores one entry per live row, holding the key columns plus a file identifier and position. Plan RisingWave storage for the full key set of the Iceberg table.
+- **Write cost.** Each update or delete performs an index lookup, and the first delete in a data file reads that file's existing delete file. Inserts of new keys need no lookup.
+- **Delete file rewrites.** Each data file has a single delete file that is replaced as more of its rows are deleted. Frequent deletes against the same data files produce repeated small rewrites until compaction removes them. A longer `commit_checkpoint_interval` batches more changes per commit.
+- **Partitioned tables.** `partition_by` is supported, including updates that move a row to another partition. Writers are sharded by key rather than by partition, so each writer may write to many partitions and produce more, smaller files than an ordinary partitioned sink. Compaction consolidates them.
+
+### Compatibility
+
+- Query engines that read the table must support Iceberg position deletes (V2) or deletion vectors (V3).
+- RisingWave reads the table as a normal Iceberg source, or incrementally with [`streaming_updates = 'true'`](/iceberg/ingest-from-iceberg#stream-updates-and-deletes).
+
+## Troubleshooting
+
+| Error message contains | Cause and fix |
+| :-- | :-- |
+| `does not allow a user-specified primary_key` | Remove `primary_key`. To change the key, change the upstream query's stream key. |
+| `requires create_table_if_not_exists='true'` | The stream key has hidden columns that must be added to the Iceberg table. Either set `create_table_if_not_exists = 'true'` with a new table, or select the key columns explicitly in the upstream query. |
+| `requires a non-empty upstream stream key` | The upstream query has no stream key, for example a global aggregation that returns one row. Add a key column, such as by grouping by a column. |
+| `always require snapshot backfill` | Remove `snapshot = false` or `since_timestamp`. |
+| `only supported for upsert iceberg sink` | Set `type = 'upsert'`, keep `write_mode = 'merge-on-read'`, and use `format_version` `2` or `3`. |
+| `cannot be true when force_append_only is true` | Remove `force_append_only`. |
+| `requires an Iceberg table with format version >= 2` | The existing target table is V1. Upgrade the table or write to a new V2 or V3 table. |
+| `does not support auto.schema.change` | Remove `auto.schema.change`. |
+| `not supported for Iceberg sinks with PK index` (on `ALTER`) | This option cannot be changed on a running PK-index sink. See [Maintenance](#maintenance). |
+| License or feature `IcebergSinkWithPkIndex` not available | Set up a license key that includes the feature. See [RisingWave premium features](/get-started/premium-features). |
+
+## Related topics
+
+- [Deliver data to Iceberg tables](/iceberg/deliver-to-iceberg)
+- [Iceberg write modes](/iceberg/write-modes)
+- [Iceberg table maintenance](/iceberg/maintenance)
+- [Ingest data from Iceberg tables](/iceberg/ingest-from-iceberg)
