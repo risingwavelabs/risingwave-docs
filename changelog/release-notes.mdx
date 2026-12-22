@@ -3,6 +3,16 @@ title: Release notes
 description: This page summarizes changes in each version of RisingWave, including new features and important bug fixes.
 ---
 
+<Update label="v3.3.0" description="Unreleased">
+
+## SQL and streaming
+
+- Speeds up index lookups that match every index column with `=`, in batch queries, temporal joins, and delta joins. The gain is largest on frequently updated tables. Existing indexes must be recreated to benefit. See [How to decide the index columns](/processing/indexes#how-to-decide-the-index-columns). [#28475](https://github.com/risingwavelabs/risingwave/pull/28475)
+- If several indexes match the same join columns and have the same distribution key, batch joins and process-time temporal joins now prefer one that can skip data files, and then the one with the smallest rows, instead of the one created first. Existing materialized views keep their index until you recreate them. [#28536](https://github.com/risingwavelabs/risingwave/pull/28536)
+- Fixes time travel queries that failed or returned wrong results because they read an index that was not complete at the queried time. Queries for a time before the upgrade read the table instead of an index, which can be slower. A Unix timestamp that is too large, for example because it is in milliseconds, now returns an error instead of the latest data. [#28535](https://github.com/risingwavelabs/risingwave/pull/28535)
+
+</Update>
+
 <Update label="v3.2.0" description="Unreleased">
 
 ## SQL and streaming
