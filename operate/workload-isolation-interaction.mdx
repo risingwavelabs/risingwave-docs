@@ -155,33 +155,34 @@ JOIN public.t2 ON t1.v1 = t2.v2;
 
 *Interaction with Resource Groups:* When you run an ad-hoc cross-database query, the compute resources used for executing *that specific query* are typically managed within the resource group associated with the database you are currently connected to.
 
-### Cross-database materialized views
+### Cross-database materialized views and sinks
 
-In v3.1.2, create an active subscription on each upstream relation before creating a cross-database materialized view. For example, after creating `t1` in `d1`, run `CREATE SUBSCRIPTION sub FROM t1 WITH (retention = '1D');` in `d1`. Keep the subscription active and choose a retention period long enough to cover downstream downtime.
+Starting in v3.2, when you create a materialized view or sink that reads from another database, RisingWave creates an internal subscription for each upstream table or materialized view in that database. You do not need to create subscriptions manually.
 
-The following automatic behavior requires a build with [PR #27195](https://github.com/risingwavelabs/risingwave/pull/27195). When you create a materialized view that reads from a table or materialized view in another database, RisingWave automatically creates an internal subscription for each cross-database upstream. You do not need to create or manage subscriptions for the upstream objects manually.
+RisingWave retains the upstream changelog based on downstream progress, without a fixed retention window. Internal subscriptions are hidden from `rw_catalog.rw_subscriptions` and are removed when you drop the downstream job. Upgrading creates internal subscriptions for existing cross-database jobs and leaves user-created subscriptions in place.
 
-These internal subscriptions have no fixed retention window. RisingWave retains each upstream changelog according to the downstream executors' progress, so recovery and backfill can catch up after the downstream database has been unavailable. Internal subscriptions do not appear in user-facing subscription operations or system catalog output, and RisingWave removes them when the downstream job is dropped.
-
-For example, create the upstream table in `d1`:
+This automatic behavior and the following example require a build with [PR #27195](https://github.com/risingwavelabs/risingwave/pull/27195). In `psql`, connect to two existing databases, `d1` and `d2`, to create a table and a cross-database materialized view.
 
 ```sql
 \c d1
 CREATE TABLE t1 (v1 INT);
-```
-
-Then create an MV in `d2` that reads directly from the remote table. No `CREATE SUBSCRIPTION` statement is required:
-
-```sql
 \c d2
 CREATE MATERIALIZED VIEW mv1 AS SELECT * FROM d1.public.t1;
 ```
 
-<Note>
-Creating a cross-database Materialized View or Sink introduces a dependency between the databases involved regarding checkpointing and job execution. Actors processing the MV/Sink might run within its database's resource group while consuming data originating from another resource group's source database.
+**In v3.1.2**, each upstream relation requires an active subscription. In the example above, run the following statement in `d1` after creating `t1` and before switching to `d2`. Keep the subscription active and choose a retention period long enough to cover downstream lag and downtime.
 
-Additionally, RisingWave provides safeguards: `DROP MATERIALIZED VIEW ... CASCADE` or `DROP SINK ... CASCADE` operations are rejected if they have cross-database dependencies to prevent accidental data loss in the upstream database.
+```sql
+CREATE SUBSCRIPTION sub FROM t1 WITH (retention = '1D');
+```
+
+<Note>
+A cross-database materialized view or sink can run in its own database's resource group while reading from another database. RisingWave prevents a cascading drop from removing dependent objects in another database. For example, `DROP TABLE t1 CASCADE` in `d1` fails while `mv1` exists in `d2`. Drop the dependent view in `d2` first.
 </Note>
+
+### Handling stale cross-database consumers
+
+In v3.1.2, a downstream job can stop applying updates if it falls behind the upstream subscription's retention window. Increasing retention or upgrading cannot restore expired changelog entries. If the required entries have expired, recreate the affected materialized view from the current upstream state. Before recreating a sink, check how the destination handles duplicate records because a new backfill can resend data.
 
 ## Common use cases and benefits summary
 
