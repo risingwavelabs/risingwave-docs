@@ -62,6 +62,26 @@ CREATE TABLE orders (...) FROM pg_src TABLE 'public.orders';
 
 You can also define [generated columns](/sql/query-syntax/generated-columns) on CDC tables when you declare the table schema explicitly in `CREATE TABLE`.
 
+### Exclude columns from a CDC table
+
+Starting in RisingWave v3.2.0, you can infer a CDC table's schema with `(*)` and omit selected upstream columns. Set `column.exclude.list` in the `WITH` clause of `CREATE TABLE`. Other tables that use the same CDC source are unaffected.
+
+Suppose the PostgreSQL table `public.events` has a primary key `id` and three other columns named `name`, `payload`, and `raw_data`. The following statement uses the shared source `pg_src` to replicate only `id` and `name`.
+
+```sql
+CREATE TABLE events (*)
+WITH (column.exclude.list = 'payload, raw_data')
+FROM pg_src TABLE 'public.events';
+```
+
+The initial snapshot reads only `id` and `name`. RisingWave also ignores `payload` and `raw_data` when applying subsequent changes to `events`. The excluded columns are absent from the table schema.
+
+- List one or more column names exactly as they appear in the inferred RisingWave schema. For MySQL and MariaDB, use lowercase names. For example, to exclude an upstream column named `RawData`, specify `rawdata`. Separate names with commas and omit table prefixes and regular expressions.
+- `CREATE TABLE` fails if you omit `(*)`, list a column that does not exist, or exclude any part of the primary key, including a single column of a composite key.
+- You cannot add an excluded column back with `ALTER TABLE ... ADD COLUMN`.
+
+If the source has `auto.schema.change = 'true'`, RisingWave keeps the listed columns out of the table while automatically adding other new columns for supported schema changes.
+
 ### Primary-key ordering during snapshot backfill
 
 The checks and the bypass option described below require a build that includes [PR #26444](https://github.com/risingwavelabs/risingwave/pull/26444). This change is unavailable in RisingWave v3.1.2.
