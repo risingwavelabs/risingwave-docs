@@ -165,10 +165,6 @@ CREATE SOURCE mysql_mydb WITH (
 );
 ```
 
-Binlog monitoring for multi-database sources requires a build that includes [PR #27565](https://github.com/risingwavelabs/risingwave/pull/27565). This change is unavailable in RisingWave v3.1.2.
-
-To ingest from multiple databases on the same MySQL server, specify their names as a comma-separated list, for example, `database.name = 'db1,db2'`. RisingWave monitors binlog files at the MySQL server level, so source health and upstream binlog metrics cover all databases in the list.
-
 With the source created, you can create multiple CDC tables that ingest data from different tables in the upstream database without needing to specify the database connection parameters again.
 
 For instance, the following CDC table in RisingWave ingests data from table `t1` in the database `mydb`. When specifying the MySQL table name in the `FROM` clause after the keyword `TABLE`, the database name must also be specified.
@@ -412,7 +408,9 @@ To avoid errors, ensure that all generated columns are positioned at the end of 
 
 ## Monitor the progress of direct CDC
 
-To observe the progress of direct CDC for MySQL, use the following methods:
+For a shared source with multiple databases, RisingWave checks the MySQL server's binlog files and reports the oldest and newest file sequence numbers for the source. Source health does not indicate whether each database is ingesting changes.
+
+Multi-database ingestion works in v3.1.2, but binlog monitoring for these sources requires a build with [the monitoring fix](https://github.com/risingwavelabs/risingwave/pull/27565). Without the fix, the source can appear unhealthy even while it ingests changes.
 
 ### For historical data
 
