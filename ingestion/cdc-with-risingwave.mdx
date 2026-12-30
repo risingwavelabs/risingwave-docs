@@ -152,7 +152,9 @@ WITH changes AS CHANGELOG FROM orders_cdc
 SELECT * FROM changes;
 ```
 
-The source does not store the current table state or backfill existing rows. Each downstream job starts receiving changes when that job is created. Its output is an **upsert stream**: updates carry new values without old values, and deletes may contain only primary-key values. Joins, aggregations, and other operators requiring retractable input need a table first, created with `CREATE TABLE` or populated through `CREATE SINK ... INTO`.
+Each downstream job starts receiving changes when that job is created. The source does not store the current table state or backfill existing rows. To query the full table state, create a CDC table with snapshot backfill.
+
+A CDC upsert source produces an **upsert stream**: updates carry new values without old values, and deletes may contain only primary-key values. Joins, aggregations, and other operators requiring retractable input need a table first, created with `CREATE TABLE` or populated through `CREATE SINK ... INTO`.
 
 <Warning>
 CDC upsert sources cannot reconstruct unchanged PostgreSQL TOAST values omitted from change records. Use the standard CDC table path with backfill when correct TOAST values are required. `AS CHANGELOG` and sinking the upsert source into a table do not remove this limitation.
