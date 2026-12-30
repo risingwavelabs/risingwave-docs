@@ -19,7 +19,7 @@ RisingWave and Flink share the following core stream processing concepts:
 *   **Result Update Modes:** Both use **Append**, **Update**, and **Delete** semantics to handle changes, which allows them to correctly process changelog streams and maintain state.
 *   **Deterministic Queries:** Both systems aim for deterministic results given the same ordered input events when using event time.
 
-While sharing these fundamentals, their architectures differ: RisingWave stores state internally within its database storage layer, treating streams and materialized views as first-class database objects. Flink 1.20 provides a [default state backend](https://nightlies.apache.org/flink/flink-docs-release-1.20/docs/ops/state/state_backends/). You can override it for the cluster or for an individual job.
+While sharing these fundamentals, their architectures differ: RisingWave stores state internally within its database storage layer, treating streams and materialized views as first-class database objects. Flink 1.20 keeps working state in a pluggable [state backend](https://nightlies.apache.org/flink/flink-docs-release-1.20/docs/ops/state/state_backends/): on the Java heap by default, or in RocksDB. You can set the backend for the cluster or for an individual job.
 
 ## Data types
 
@@ -77,7 +77,7 @@ Flink SQL and RisingWave both support the standard clauses of a `SELECT` query:
 
 *   **`DISTINCT ON`:** RisingWave supports the PostgreSQL `SELECT DISTINCT ON (...)` syntax. Flink 1.20 has limited or no support for this specific syntax.
 *   **Complex Subqueries:** Both support subqueries (e.g., in `WHERE IN (...)`, `WHERE EXISTS (...)`, derived tables in `FROM`). Flink's SQL planner might optimize certain complex or correlated subquery patterns more effectively.
-*   **Pattern matching** — [Flink 1.20](https://nightlies.apache.org/flink/flink-docs-release-1.20/docs/dev/table/sql/queries/match_recognize/) supports event time and processing time in `MATCH_RECOGNIZE`. RisingWave 2.0 lacked this clause. RisingWave 3.2 supports [`MATCH_RECOGNIZE`](/processing/sql/match-recognize) on partitioned, append-only streams with a watermark on the first ordering column.
+*   **Pattern matching** — [Flink 1.20](https://nightlies.apache.org/flink/flink-docs-release-1.20/docs/dev/table/sql/queries/match_recognize/) and [RisingWave 3.2](/processing/sql/match-recognize) support `MATCH_RECOGNIZE`. RisingWave 2.0 lacked this clause. Both require append-only input and a time column first in `ORDER BY`. Flink 1.20 supports event time and processing time, and `PARTITION BY` is optional. RisingWave 3.2 supports event time only and requires `PARTITION BY`.
 
 | Feature           | Flink (v1.20) | RisingWave (v2.0) | Notes                                        |
 |:------------------|:--------------|:------------------|:----------------------------------------------|
@@ -302,6 +302,7 @@ Both Flink and RisingWave provide a rich library of built-in functions covering 
         *   Safe Casting: `TRY_CAST` (returns NULL on failure instead of error).
         *   More extensive built-in time functions: `LOCALTIME`, `CURRENT_TIME`, etc.
         *   Potentially more advanced collection functions (e.g., `ARRAY_TRANSFORM`).
+        *   `MATCH_RECOGNIZE` time attribute functions: `MATCH_ROWTIME` and `MATCH_PROCTIME`.
     *   **RisingWave Specific:**
         *   Native `JSONB` operators (`->`, `->>`, `#>`, etc.) and functions.
         *   PostgreSQL compatibility functions (e.g., `pg_typeof`, `pg_sleep`).
@@ -347,7 +348,7 @@ For teams that want a complete stream processing and serving solution without ma
           "name": "Does RisingWave support the same SQL features as Flink?",
           "acceptedAnswer": {
             "@type": "Answer",
-            "text": "Both support streaming SQL with joins, aggregations, and window functions. RisingWave has advantages in PostgreSQL compatibility, native JSONB handling, and cascading materialized views. Flink 1.20 supports MATCH_RECOGNIZE in event time and processing time. RisingWave 3.2 supports it on partitioned, append-only streams with an event-time watermark. Both support user-defined functions, but with different language support."
+            "text": "Both support streaming SQL with joins, aggregations, and window functions. RisingWave has advantages in PostgreSQL compatibility, native JSONB handling, and cascading materialized views. Flink 1.20 and RisingWave 3.2 both support MATCH_RECOGNIZE on append-only input. Flink supports event time and processing time, while RisingWave supports event time only and requires PARTITION BY. Both support user-defined functions, but with different language support."
           }
         }
       ]

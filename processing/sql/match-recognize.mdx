@@ -82,6 +82,28 @@ account_id | first_failure       | signed_in_at        | failures
 
 The event at `09:00:20` advances the watermark but stays outside the match. If the input stops advancing the watermark, waiting five minutes of wall-clock time does not finalize pending matches.
 
+## Supported syntax
+
+```sql
+FROM input MATCH_RECOGNIZE (
+    PARTITION BY column [, ...]
+    ORDER BY column [, ...]
+    [ MEASURES expression AS alias [, ...] ]
+    [ ONE ROW PER MATCH ]
+    [ AFTER MATCH SKIP { PAST LAST ROW | TO NEXT ROW | TO FIRST variable | TO LAST variable } ]
+    PATTERN ( pattern )
+    [ WITHIN bound ]
+    [ SUBSET name = ( variable [, ...] ) [, ...] ]
+    DEFINE variable AS condition [, ...]
+)
+```
+
+- `PATTERN` supports the quantifiers `*`, `+`, `?`, `{n}`, `{n,}`, `{,m}`, and `{n,m}`. Quantifiers match as many rows as possible by default. Append `?`, as in `f+?`, to match as few as possible.
+- Use parentheses to group variables, `|` for alternatives, and `PERMUTE(a, b)` to match variables in any order.
+- `SUBSET` names a group of variables that you can reference in `MEASURES` and `DEFINE`.
+- `CLASSIFIER()` in `MEASURES` returns the variable matched by the last row.
+- `AFTER MATCH SKIP` defaults to `PAST LAST ROW`.
+
 ## Streaming requirements and limits
 
 - Use append-only input and at least one `PARTITION BY` column. Use plain column references for partitioning and ordering. To use an expression, compute it in an upstream view first.
@@ -90,3 +112,4 @@ The event at `09:00:20` advances the watermark but stays outside the match. If t
 - Only `ONE ROW PER MATCH` is supported. Give each `MEASURES` expression an alias with `AS`. A reference like `s.event_time` returns the last value for that variable. Use `FIRST`, `LAST`, and aggregates such as `COUNT` as separate measures.
 - In `DEFINE`, `PREV` can refer only to earlier rows guaranteed to be within the match. `NEXT` is unsupported. Neither function is available in `MEASURES`.
 - Use a positive constant bound for `WITHIN`. For timestamps, use an interval without negative components or calendar months or years. Without `WITHIN`, incomplete matches can remain in state indefinitely. Patterns with unbounded repetitions can then accumulate an unbounded number of rows.
+- A match that later rows could still extend, such as one ending in `f{3,}`, is held until a later row in the same partition settles it or the watermark passes its `WITHIN` deadline. Without `WITHIN`, a quiet partition may never emit it.
