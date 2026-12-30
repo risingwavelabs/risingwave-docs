@@ -114,9 +114,9 @@ SELECT rw_recovery_status();
 
 ## `rw_warmup()`
 
-This function requires a build that includes [RisingWave PR #28039](https://github.com/risingwavelabs/risingwave/pull/28039). RisingWave v3.1.2 does not include this change.
+Available in RisingWave v3.2 with [PR #28039](https://github.com/risingwavelabs/risingwave/pull/28039). RisingWave v3.1.2 does not provide this function, even with a premium license.
 
-Warms the cache for a Hummock-backed table, materialized view, index, or internal table on streaming compute nodes. This function is available only in batch queries and requires a [premium feature license](/get-started/premium-features). Only the object's owner or a superuser can call it.
+Warms the cache for a Hummock-backed table, materialized view, standard index, or internal table on streaming compute nodes. Vector indexes and Iceberg tables are unsupported. This function is available only in batch queries and requires a [premium feature license](/get-started/premium-features). Only the object's owner or a superuser can call it.
 
 Pass a positive table ID from the corresponding `rw_catalog` system table. The function returns the total number of keys scanned across the streaming compute nodes.
 
@@ -127,7 +127,8 @@ rw_warmup(table_id int4) -> int8
 ```sql Example
 SELECT rw_warmup(id)
 FROM rw_catalog.rw_tables
-WHERE name = 'my_table';
+WHERE name = 'my_table'
+  AND schema_id = (SELECT id FROM rw_catalog.rw_schemas WHERE name = 'public');
 ```
 
 ## `pg_is_in_recovery()`
