@@ -38,7 +38,7 @@ GROUP BY window_start, window_end
 EMIT ON WINDOW CLOSE;
 ```
 
-Note that a watermark needs to be defined for the data source events.
+Define a watermark on the event-time column of the source. Starting in v3.2, watermark filters and `EMIT ON WINDOW CLOSE` skip rows with a null event time. If the input can contain nulls, decide how to handle those rows before they reach the watermark filter.
 
 ```sql
 CREATE SOURCE t (
