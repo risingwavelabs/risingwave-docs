@@ -5,9 +5,69 @@ description: This page summarizes changes in each version of RisingWave, includi
 
 <Update label="v3.2.0" description="Unreleased">
 
+RisingWave v3.2.0 adds streaming pattern matching, automatic changelog retention for cross-database materialized views, and more control over the columns you read from Iceberg. These notes cover changes since v3.1.0. Some changes also shipped in v3.1 patch releases.
+
+## Before you upgrade
+
+- **Citus CDC.** Migrate any remaining `citus-cdc` workloads and verify the replacement before dropping the old sources and tables. Finish this before upgrading. RisingWave v3.2 removes the connector and cannot rebuild those jobs. [#27723](https://github.com/risingwavelabs/risingwave/pull/27723)
+- **Rolling upgrades.** Once Meta runs v3.2, wait until all serving nodes run v3.2 before dropping tables or streaming jobs. A drop during this interval can cause an older serving node to panic. If this happens, restart the affected node with v3.2. [#27408](https://github.com/risingwavelabs/risingwave/pull/27408)
+- **Snapshot backfill.** If you changed barrier settings, check `streaming.in_flight_barrier_nums` multiplied by `streaming.snapshot_backfill_barrier_amplification_factor`. A factor of `0` counts as `1`. Meta refuses to start if the result is below `2`. [#27828](https://github.com/risingwavelabs/risingwave/pull/27828)
+- **Sink licenses.** Check that your license includes `IcebergSinkWithPkIndex` before creating an Iceberg sink with `enable_pk_index = 'true'`, or `TurbopufferSink` before creating a Turbopuffer sink. Only sinks that enable the index need `IcebergSinkWithPkIndex`. [#27970](https://github.com/risingwavelabs/risingwave/pull/27970) [#27939](https://github.com/risingwavelabs/risingwave/pull/27939)
+- **Iceberg primary key indexes.** These sinks require snapshot backfill and cannot use `auto.schema.change = 'true'`. [#27729](https://github.com/risingwavelabs/risingwave/pull/27729)
+
+## SQL and configuration changes
+
+- If you use `broadcast` as a bare table alias before a join, use `AS broadcast` or `"broadcast"`. The parser now recognizes `BROADCAST` as a join modifier. [#26932](https://github.com/risingwavelabs/risingwave/pull/26932)
+- Watermark filters drop rows with null event times. Check for nulls in the watermark column before relying on those rows in `EMIT ON WINDOW CLOSE` results. [#28448](https://github.com/risingwavelabs/risingwave/pull/28448)
+- Retune nonzero values of `streaming.developer.project_expr_inflight_request_concurrency` that you sized in chunks. The budget now counts visible rows per asynchronous projection executor. The default of `0` leaves the row count unlimited. [#27785](https://github.com/risingwavelabs/risingwave/pull/27785)
+- If you tested an earlier v3.2 development build, remove `storage.sstable_meta_fetch_concurrency` and `storage.pin_cache_shard_num` from your configuration. This release fetches SSTable metadata sequentially. Compared with earlier v3.2 development builds, some workloads may see slower scan startup or higher CPU usage during compaction. [#28436](https://github.com/risingwavelabs/risingwave/pull/28436)
+
+## What's new since v3.2.0-rc.1
+
+- **CDC backfill.** Rescheduling a serial backfill now flushes buffered changes before the old actor stops. Previously, updates and deletes for keys already scanned could be lost. If a reschedule interrupted your snapshot on an affected version, compare the downstream table with its source. [#28522](https://github.com/risingwavelabs/risingwave/pull/28522)
+- **Iceberg recovery.** After a Meta crash, Iceberg sinks with a primary key index now discard pending writes from epochs that RisingWave rolled back. If you saw unexpected rows after a crash, compare Iceberg with the upstream data. [#28564](https://github.com/risingwavelabs/risingwave/pull/28564)
+- **Credential redaction.** Meta masks credentials in warnings about mismatched system parameters. Displaying `backup_storage_url` also masks embedded credentials. [#28482](https://github.com/risingwavelabs/risingwave/pull/28482)
+- **System catalogs.** Catalog scans that display access privileges now index grants by object once per scan. This reduces repeated work on clusters with many users and grants. [#28414](https://github.com/risingwavelabs/risingwave/pull/28414)
+
 ## SQL and streaming
 
-- Fixes a planner panic when creating materialized views with snapshot backfill over filtered, ordered upstream materialized views combined with `UNION ALL`. [#28068](https://github.com/risingwavelabs/risingwave/pull/28068)
+- Use `MATCH_RECOGNIZE` to find event sequences in append-only streams. Streaming queries require `PARTITION BY` and a watermark on the first `ORDER BY` column. RisingWave evaluates buffered events as the watermark advances. [#26584](https://github.com/risingwavelabs/risingwave/pull/26584)
+- Create a materialized view over tables in other databases without first creating subscriptions. RisingWave creates internal subscriptions and retains upstream changes according to downstream progress. [#27195](https://github.com/risingwavelabs/risingwave/pull/27195)
+- Use `BROADCAST` in a process-time temporal join to spread work across workers when many rows share a join key.
+- With `EMIT ON WINDOW CLOSE`, an advancing watermark can close the last `RANGE` or `SESSION` window even if no more rows arrive for that partition. [#27471](https://github.com/risingwavelabs/risingwave/pull/27471)
+- Use `KEY` in a changelog CTE to identify related changes and `DISTRIBUTED BY` to choose how to distribute generated row IDs. [#27206](https://github.com/risingwavelabs/risingwave/pull/27206) [#27758](https://github.com/risingwavelabs/risingwave/pull/27758)
+- Pass optional `descending` and `nulls_first` arguments to `array_sort`. Both default to `false`. [#23484](https://github.com/risingwavelabs/risingwave/pull/23484)
+- Use `ai_decide` in batch queries and streaming materialized views to get typed answers from a remote model. Retries and recovery can repeat requests, and a remote outage can stall progress. [#27933](https://github.com/risingwavelabs/risingwave/pull/27933)
+
+## Iceberg
+
+- List the top-level columns you want to ingest in `CREATE SOURCE` or `CREATE TABLE`. Omit types to infer them from Iceberg or specify types to validate them against the upstream schema. [#28086](https://github.com/risingwavelabs/risingwave/pull/28086)
+- Batch queries on append-only Iceberg engine tables include pending inserts from the sink log store before the next Iceberg snapshot commit. [#26840](https://github.com/risingwavelabs/risingwave/pull/26840)
+- For merge-on-read sinks, omitting `compaction.type` selects automatic compaction when licensed and full compaction otherwise. For copy-on-write sinks, continue to omit this option. Explicit values are rejected when creating or altering these sinks. [#26831](https://github.com/risingwavelabs/risingwave/pull/26831)
+- Use `VACUUM ORPHAN` to remove unreferenced files older than the configured minimum age. This operation requires garbage collection to be enabled and does not support the storage catalog. [#26303](https://github.com/risingwavelabs/risingwave/pull/26303)
+
+## Connectors and operations
+
+- PostgreSQL and SQL Server CDC now default to a 60-second Debezium heartbeat interval, down from five minutes. Oracle CDC also defaults to 60 seconds. Explicit `debezium.heartbeat.interval.ms` settings are unchanged. [#27453](https://github.com/risingwavelabs/risingwave/pull/27453)
+- Capture changes with the dedicated `mariadb-cdc` connector. [#27335](https://github.com/risingwavelabs/risingwave/pull/27335)
+- On CDC tables created with `(*)`, use `column.exclude.list` to omit columns from both snapshot and streaming reads. Primary key columns cannot be excluded. [#27615](https://github.com/risingwavelabs/risingwave/pull/27615)
+- Oracle CDC handles large rows and wide `NUMBER` columns more reliably during snapshot reads. The connector requires the `OracleCdcSource` license feature. [#28417](https://github.com/risingwavelabs/risingwave/pull/28417)
+- Query SQL Server directly from batch SQL using `mssql_query`. [#26843](https://github.com/risingwavelabs/risingwave/pull/26843)
+- Read NATS message headers with `INCLUDE header`. HTTP sinks support `method = 'PUT'` and still default to `POST`. [#26635](https://github.com/risingwavelabs/risingwave/pull/26635) [#26822](https://github.com/risingwavelabs/risingwave/pull/26822)
+- Write changes to Google Cloud Firestore with the `FirestoreSink` license feature. [#24728](https://github.com/risingwavelabs/risingwave/pull/24728)
+- Use `REPLACE SINK` with exactly-once sinks, including Iceberg sinks with pending commits. Neither the existing sink nor its replacement can be an Iceberg sink with `enable_pk_index = 'true'`. [#26138](https://github.com/risingwavelabs/risingwave/pull/26138)
+- Table owners and superusers with the `TableCacheWarmUp` license feature can call `rw_warmup(table_id)` to warm a table’s caches and return the number of keys scanned across compute nodes. [#28039](https://github.com/risingwavelabs/risingwave/pull/28039)
+- Inspect and change a node's log filters without restarting it using `risectl log get`, `risectl log set`, and `risectl log reset`. [#28012](https://github.com/risingwavelabs/risingwave/pull/28012)
+
+## Other correctness fixes
+
+- The server now closes only the affected connection when it receives a malformed PostgreSQL cancellation request with trailing bytes or a second SSL request over an established TLS connection. [#28032](https://github.com/risingwavelabs/risingwave/pull/28032)
+- A race at the end of arrangement backfill could drop concurrent writes. Upgrading does not recover missing rows. Compare affected indexes and materialized views with their upstream data and recreate them if rows are missing. [#27532](https://github.com/risingwavelabs/risingwave/pull/27532)
+- Fixes missing or duplicate rows from scan range optimization and duplicate groups when batch hash aggregation spills to disk. Rerun affected queries and reconcile previously saved results. [#27767](https://github.com/risingwavelabs/risingwave/pull/27767) [#28283](https://github.com/risingwavelabs/risingwave/pull/28283)
+- Fixes a planner panic when snapshot backfill reads filtered, ordered materialized views through `UNION ALL`. [#28068](https://github.com/risingwavelabs/risingwave/pull/28068)
+- Garbage collection preserves files referenced by concurrent backups, retained time-travel snapshots, and retained change logs. If you suspect prior file loss, check that historical snapshots and backups are usable. [#27744](https://github.com/risingwavelabs/risingwave/pull/27744)
+
+[Full changelog from v3.1.0 to the v3.2.0 candidate](https://github.com/risingwavelabs/risingwave/compare/v3.1.0...c5460fa2d91d005d217b79f29ac5811b7913e9fa)
 
 </Update>
 
