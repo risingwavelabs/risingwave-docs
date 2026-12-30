@@ -594,9 +594,11 @@ WITH (
 | properties.security.protocol                     | Set to SASL\_PLAINTEXT, as RisingWave does not support using SASL/GSSAPI with SSL. |
 | properties.sasl.mechanism                        | Set to GSSAPI.                                                                     |
 | properties.sasl.kerberos.service.name            |                                                                                    |
-| properties.sasl.kerberos.keytab                  | RisingWave v3.1.2 still accepts `properties.sasl.kerberos.kinit.cmd`. Builds with [PR #27608](https://github.com/risingwavelabs/risingwave/pull/27608) remove that option. On those builds, the value must not start with `-` or contain a single quote (`'`).                  |
-| properties.sasl.kerberos.principal               | On builds with [PR #27608](https://github.com/risingwavelabs/risingwave/pull/27608), the value must not start with `-` or contain a single quote (`'`).                  |
+| properties.sasl.kerberos.keytab                  | Path to the Kerberos keytab file. |
+| properties.sasl.kerberos.principal               | Kerberos principal name. |
 | properties.sasl.kerberos.min.time.before.relogin |                                                                                    |
+
+RisingWave v3.1.2 accepts `properties.sasl.kerberos.kinit.cmd`. RisingWave v3.2 and other builds with [PR #27608](https://github.com/risingwavelabs/risingwave/pull/27608) set the `kinit` command for SASL/GSSAPI and no longer accept this option. When upgrading, remove it from your DDL and check that neither the keytab path nor the principal starts with `-` or contains a single quote (`'`).
 
 <Note>
 For the definitions of the parameters, see the [librdkafka properties list](https://github.com/edenhill/librdkafka/blob/master/CONFIGURATION.md). Note that the parameters in the list assumes all parameters start with `properties.` and therefore do not include this prefix.
