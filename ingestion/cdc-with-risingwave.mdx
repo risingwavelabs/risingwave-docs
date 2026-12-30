@@ -18,6 +18,10 @@ In all cases, changes flow directly from the source database into RisingWave's s
 
 ## CDC sources and tables
 
+<Note>
+On builds that include [the CDC configuration fix](https://github.com/risingwavelabs/risingwave/pull/28080), native CDC connectors preserve literal `${...}` text in usernames, passwords, MongoDB connection strings, and `debezium.*` values, including values read from secrets. On builds without the fix, RisingWave can expand this text as a placeholder or report a cyclic substitution error.
+</Note>
+
 For the standard CDC ingestion path, use a **Table** to materialize the current state of the upstream data. Because a CDC stream contains inserts, updates, and deletes, the table provides a state store, primary key, and offset tracking for fault-tolerant recovery.
 
 You can create CDC tables in two ways:
