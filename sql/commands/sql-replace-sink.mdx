@@ -35,7 +35,8 @@ WITH (
 - Use `REPLACE SINK`, not `CREATE OR REPLACE SINK`.
 - `REPLACE SINK` currently supports `FROM` only. `REPLACE SINK ... AS SELECT ...` is not supported.
 - `REPLACE SINK` does not support `IF NOT EXISTS`.
-- An existing exactly-once sink cannot be replaced.
+- Starting in v3.2, you can replace exactly-once sinks, including Iceberg sinks with pending commits.
+- If either the existing sink or its replacement is an Iceberg sink with `enable_pk_index = 'true'`, the command fails. The primary key index requires snapshot backfill, which `REPLACE SINK` cannot perform.
 - Sinks created with `CREATE SINK ... INTO` cannot be replaced.
 - Sinks with automatic schema change enabled cannot be replaced, and the replacement definition cannot set `auto.schema.change` to `true`.
 - `REPLACE SINK` does not support the `since_timestamp` option.
