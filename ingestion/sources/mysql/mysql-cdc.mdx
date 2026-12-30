@@ -408,9 +408,9 @@ To avoid errors, ensure that all generated columns are positioned at the end of 
 
 ## Monitor the progress of direct CDC
 
-For a shared source with multiple databases, RisingWave checks the MySQL server's binlog files and reports the oldest and newest file sequence numbers for the source. Source health does not indicate whether each database is ingesting changes.
+Starting in v3.2, RisingWave [monitors binlogs](https://github.com/risingwavelabs/risingwave/pull/27565) for shared MySQL sources that read from multiple databases. It reports the oldest and newest binlog file sequence numbers for the entire MySQL server. To check ingestion for a specific database, verify that its downstream tables receive changes.
 
-Starting in v3.2, RisingWave [monitors binlogs](https://github.com/risingwavelabs/risingwave/pull/27565) for multi-database MySQL sources. Before v3.2, multi-database sources can ingest changes but appear unhealthy because RisingWave does not monitor their binlogs correctly.
+In v2.8 and v3.0, binlog monitoring for a multi-database source can log errors even while ingestion continues. In v3.1, the same monitoring failure can also make the source appear unhealthy.
 
 ### For historical data
 
