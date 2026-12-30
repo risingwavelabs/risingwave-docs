@@ -9,10 +9,10 @@ RisingWave v3.2.0 adds streaming pattern matching, automatic changelog retention
 
 ## Before you upgrade
 
-- **Citus CDC.** Migrate any remaining `citus-cdc` workloads and verify the replacement before dropping the old sources and tables. Finish this before upgrading. RisingWave v3.2 removes the connector and cannot rebuild those jobs. [#27723](https://github.com/risingwavelabs/risingwave/pull/27723)
+- **Citus CDC.** Migrate any remaining `citus-cdc` workloads and verify the replacement before dropping the old sources and tables. Complete these steps before [upgrading RisingWave](/deploy/upgrade-risingwave-k8s). RisingWave v3.2 removes the connector and cannot rebuild those jobs. [#27723](https://github.com/risingwavelabs/risingwave/pull/27723)
 - **Rolling upgrades.** Once Meta runs v3.2, wait until all serving nodes run v3.2 before dropping tables or streaming jobs. A drop during this interval can cause an older serving node to panic. If this happens, restart the affected node with v3.2. [#27408](https://github.com/risingwavelabs/risingwave/pull/27408)
-- **Snapshot backfill.** If you changed barrier settings, check `streaming.in_flight_barrier_nums` multiplied by `streaming.snapshot_backfill_barrier_amplification_factor`. A factor of `0` counts as `1`. Meta refuses to start if the result is below `2`. [#27828](https://github.com/risingwavelabs/risingwave/pull/27828)
-- **Sink licenses.** Check that your license includes `IcebergSinkWithPkIndex` before creating an Iceberg sink with `enable_pk_index = 'true'`, or `TurbopufferSink` before creating a Turbopuffer sink. Only sinks that enable the index need `IcebergSinkWithPkIndex`. [#27970](https://github.com/risingwavelabs/risingwave/pull/27970) [#27939](https://github.com/risingwavelabs/risingwave/pull/27939)
+- **Snapshot backfill.** If you changed the [barrier settings](/processing/backfill), check `streaming.in_flight_barrier_nums` multiplied by `streaming.snapshot_backfill_barrier_amplification_factor`. A factor of `0` counts as `1`. Meta refuses to start if the result is below `2`. [#27828](https://github.com/risingwavelabs/risingwave/pull/27828)
+- **Sink licenses.** Check that your [license](/get-started/premium-features) includes `IcebergSinkWithPkIndex` before creating an Iceberg sink with `enable_pk_index = 'true'`, or `TurbopufferSink` before creating a Turbopuffer sink. Only sinks that enable the index need `IcebergSinkWithPkIndex`. [#27970](https://github.com/risingwavelabs/risingwave/pull/27970) [#27939](https://github.com/risingwavelabs/risingwave/pull/27939)
 - **Iceberg primary key indexes.** These sinks require snapshot backfill and cannot use `auto.schema.change = 'true'`. [#27729](https://github.com/risingwavelabs/risingwave/pull/27729)
 
 ## SQL and configuration changes
@@ -20,7 +20,7 @@ RisingWave v3.2.0 adds streaming pattern matching, automatic changelog retention
 - If you use `broadcast` as a bare table alias before a join, use `AS broadcast` or `"broadcast"`. The parser now recognizes `BROADCAST` as a join modifier. [#26932](https://github.com/risingwavelabs/risingwave/pull/26932)
 - Watermark filters drop rows with null event times. Check for nulls in the watermark column before relying on those rows in `EMIT ON WINDOW CLOSE` results. [#28448](https://github.com/risingwavelabs/risingwave/pull/28448)
 - Retune nonzero values of `streaming.developer.project_expr_inflight_request_concurrency` that you sized in chunks. The budget now counts visible rows per asynchronous projection executor. The default of `0` leaves the row count unlimited. [#27785](https://github.com/risingwavelabs/risingwave/pull/27785)
-- If you tested an earlier v3.2 development build, remove `storage.sstable_meta_fetch_concurrency` and `storage.pin_cache_shard_num` from your configuration. This release fetches SSTable metadata sequentially. Compared with earlier v3.2 development builds, some workloads may see slower scan startup or higher CPU usage during compaction. [#28436](https://github.com/risingwavelabs/risingwave/pull/28436)
+- If you tested an earlier v3.2 development build, remove `storage.sstable_meta_fetch_concurrency` and `storage.cache.pin_cache_shard_num` from your configuration. RisingWave fetches SSTable metadata sequentially during state store scan initialization. Compared with earlier v3.2 development builds, some workloads may see slower scan startup or higher CPU usage during compaction. [#28436](https://github.com/risingwavelabs/risingwave/pull/28436)
 
 ## What's new since v3.2.0-rc.1
 
@@ -37,7 +37,7 @@ RisingWave v3.2.0 adds streaming pattern matching, automatic changelog retention
 - With `EMIT ON WINDOW CLOSE`, an advancing watermark can close the last `RANGE` or `SESSION` window even if no more rows arrive for that partition. [#27471](https://github.com/risingwavelabs/risingwave/pull/27471)
 - Use `KEY` in a changelog CTE to identify related changes and `DISTRIBUTED BY` to choose how to distribute generated row IDs. [#27206](https://github.com/risingwavelabs/risingwave/pull/27206) [#27758](https://github.com/risingwavelabs/risingwave/pull/27758)
 - Pass optional `descending` and `nulls_first` arguments to `array_sort`. Both default to `false`. [#23484](https://github.com/risingwavelabs/risingwave/pull/23484)
-- Use `ai_decide` in batch queries and streaming materialized views to get typed answers from a remote model. Retries and recovery can repeat requests, and a remote outage can stall progress. [#27933](https://github.com/risingwavelabs/risingwave/pull/27933)
+- Use [`ai_decide`](/sql/functions/ai) in batch queries and streaming materialized views to get typed answers from a System One-compatible HTTP service. Retries and recovery can repeat requests, and a remote outage can stall progress. [#27933](https://github.com/risingwavelabs/risingwave/pull/27933)
 
 ## Iceberg
 
