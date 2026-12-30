@@ -129,7 +129,7 @@ CREATE TABLE iot_data (
 
 ### Example: Batch load from a database
 
-For PostgreSQL and MySQL, use the [`postgres_query`](/integrations/sources/postgresql-table) or [`mysql_query`](/integrations/sources/mysql-table) table-valued function to query the upstream database on demand. Unlike a CDC connector, each invocation executes the upstream query once and does not continue reading database changes.
+To query an upstream database on demand, use [`postgres_query`](/integrations/sources/postgresql-table) for PostgreSQL, [`mysql_query`](/integrations/sources/mysql-table) for MySQL, or [`mssql_query`](/integrations/sources/sql-server-table) for SQL Server. Each call runs the query once and stops without subscribing to changes.
 
 ```sql
 -- Run the PostgreSQL query once and store its result in RisingWave.
@@ -283,7 +283,7 @@ CREATE TABLE test_users (
 | **MQTT** | ✅ | ❌ | ⚠️ | Streaming only; periodic via external tools |
 | **PostgreSQL** | ✅ | ✅ | ⚠️ | CDC for streaming; `postgres_query` for one-time batch loads |
 | **MySQL** | ✅ | ✅ | ⚠️ | CDC for streaming; `mysql_query` for one-time batch loads |
-| **SQL Server CDC** | ✅ | ❌ | ⚠️ | CDC for streaming; no native one-time batch query |
+| **SQL Server** | ✅ | ✅ | ⚠️ | Use CDC for streaming and `mssql_query` for one-time batch loads (v3.2). Both require the SQL Server CDC license feature. |
 | **MongoDB CDC** | ✅ | ❌ | ⚠️ | CDC for streaming; no native one-time batch query |
 | **AWS S3** | ✅ | ✅ | ✅ | Append-only file discovery; batch queries; optional full reload |
 | **Google Cloud Storage** | ✅ | ✅ | ✅ | Append-only file discovery; batch queries; optional full reload |

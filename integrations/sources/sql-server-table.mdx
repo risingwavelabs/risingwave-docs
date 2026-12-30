@@ -1,0 +1,90 @@
+---
+title: "Query SQL Server tables (non-CDC)"
+description: "Use mssql_query to run a batch query against SQL Server with inline connection details or an existing SQL Server CDC source."
+sidebarTitle: SQL Server tables (non-CDC)
+---
+
+Use the `mssql_query` table-valued function in the `FROM` clause to read SQL Server data on demand. Each call runs a batch query. For continuous replication, use [SQL Server CDC](/ingestion/sources/sql-server-cdc).
+
+<Note>
+Available in RisingWave v3.2. Both forms require a [license](/get-started/premium-features) that enables the SQL Server CDC source (`SqlServerCdcSource`), even when you connect directly.
+</Note>
+
+## Connect directly
+
+Use this form to query a database without enabling CDC or creating a RisingWave source.
+
+```sql
+mssql_query(hostname, port, username, password, database_name, query, encrypt, trust_cert)
+```
+
+Supply all eight arguments as non-null constant strings. Use the SQL Server login and password for the target database. Pass the port as a string, such as `'1433'`.
+
+The last two arguments accept `'true'` or `'false'` (case-insensitive).
+
+| Argument | Behavior |
+| --- | --- |
+| `encrypt` | Set to `'true'` to require TLS for the entire connection. If both flags are `'false'`, the client does not require encryption after login. |
+| `trust_cert` | Set to `'false'` to validate the server certificate. Setting it to `'true'` skips certificate validation and forces TLS even if `encrypt` is `'false'`. |
+
+This example reads orders with a total of at least 100 from `dbo.orders` in the `sales` database. Replace the connection details with your own. The server must present a certificate that RisingWave can verify.
+
+```sql
+SELECT *
+FROM mssql_query(
+    'sqlserver.example.com', '1433', 'report_reader', '<password>', 'sales',
+    'SELECT order_id, total FROM dbo.orders WHERE total >= 100',
+    'true', 'false'
+)
+ORDER BY order_id;
+```
+
+## Reuse a SQL Server CDC source
+
+```sql
+mssql_query(cdc_source_name, query)
+```
+
+Pass the name of an existing shared `sqlserver-cdc` source and the SQL Server query as non-null constant strings. You need `SELECT` on the source. RisingWave reuses its connection details and resolves any stored secret references. You can query the upstream table without creating a corresponding CDC table in RisingWave.
+
+If `sales_cdc` connects to the same database, you can count the matching orders without putting a password in the query.
+
+```sql
+SELECT *
+FROM mssql_query(
+    'sales_cdc',
+    'SELECT COUNT(*) AS order_count FROM dbo.orders WHERE total >= 100'
+);
+```
+
+This form sets `trust_cert` to `'true'`, so the connection uses TLS and skips certificate validation regardless of the source's `database.encrypt` setting. To verify the server certificate, use the direct form with `encrypt = 'true'` and `trust_cert = 'false'`.
+
+## Query requirements and results
+
+<Warning>
+RisingWave sends the query text to SQL Server as supplied. SQL Server enforces the login's permissions. Use a read-only login for reporting, and grant `SELECT` on a shared source only to users who should be able to query SQL Server with that login.
+</Warning>
+
+- Use a query that returns a single result set. During planning, RisingWave calls [`sys.sp_describe_first_result_set`](https://learn.microsoft.com/en-us/sql/relational-databases/system-stored-procedures/sp-describe-first-result-set-transact-sql?view=sql-server-ver16) to determine the output columns. Planning fails if SQL Server cannot describe the result or the query has no visible columns.
+- Alias expressions to give them predictable names. An unnamed column receives a name such as `column_1`, based on its position.
+- Use `mssql_query` only in batch queries. Streaming queries such as `CREATE MATERIALIZED VIEW` are unsupported. You cannot use `WITH ORDINALITY` with this function.
+
+## Data type mapping
+
+RisingWave maps the SQL Server result columns as follows. Cast unsupported types to a supported type in the SQL Server query.
+
+| SQL Server type | RisingWave type |
+| --- | --- |
+| `bit` | `boolean` |
+| `tinyint`, `smallint` | `smallint` |
+| `int`, `integer` | `integer` |
+| `bigint` | `bigint` |
+| `real` | `real` |
+| `float` | `double precision` |
+| `decimal`, `numeric`, `money`, `smallmoney` | `decimal` |
+| `binary`, `varbinary` | `bytea` |
+| `char`, `nchar`, `varchar`, `nvarchar`, `text`, `ntext`, `xml`, `uniqueidentifier` | `varchar` |
+| `date` | `date` |
+| `time` | `time` |
+| `datetime`, `datetime2`, `smalldatetime` | `timestamp` |
+| `datetimeoffset` | `timestamptz` |
