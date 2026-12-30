@@ -159,7 +159,7 @@ JOIN public.t2 ON t1.v1 = t2.v2;
 
 **Before v3.2**, create an active subscription in the upstream database for each table or materialized view that a cross-database materialized view or sink reads. Keep the subscription active and set its retention period long enough to cover downstream lag and downtime.
 
-**Starting in v3.2**, RisingWave creates and manages these subscriptions automatically. On builds that include [PR #27195](https://github.com/risingwavelabs/risingwave/pull/27195), you can omit `CREATE SUBSCRIPTION`.
+**Starting in v3.2**, RisingWave creates and manages these subscriptions automatically. You do not need to run `CREATE SUBSCRIPTION`.
 
 With automatic subscriptions, RisingWave retains the upstream changelog based on downstream progress, without a fixed retention window. Internal subscriptions are hidden from `rw_catalog.rw_subscriptions` and are removed when you drop the downstream job. Upgrading creates internal subscriptions for existing cross-database jobs and leaves user-created subscriptions in place.
 
