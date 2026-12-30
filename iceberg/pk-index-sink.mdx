@@ -6,14 +6,14 @@ description: "Write updates and deletes to Iceberg as position deletes or deleti
 
 By default, an upsert Iceberg sink in merge-on-read mode records each update and delete as an **equality delete**: a file that says "remove any row whose key equals X". Iceberg readers must then match those keys against older data files on every query.
 
-With `enable_pk_index = 'true'`, RisingWave keeps a **primary key index (PK index)**. The index tracks the exact data file and row position of every live row. RisingWave can then record an update or delete as a **position delete**, which says "remove row N of file F". The Iceberg table never contains equality deletes.
+With `enable_pk_index = 'true'`, RisingWave keeps a **primary key index (PK index)**. The index tracks the exact data file and row position of every live row. RisingWave can then record an update or delete as a **position delete**, which says "remove row N of file F". This sink never writes equality deletes.
 
 This page complements [Deliver data to Iceberg tables](/iceberg/deliver-to-iceberg) and [Iceberg write modes](/iceberg/write-modes). It covers only what is specific to the PK index.
 
 <Note>
 **Version notes**
 - Available since v3.1.0 for Iceberg format V2 and V3 tables.
-- Starting in v3.2.0, the PK index requires the `IcebergSinkWithPkIndex` license feature. Iceberg sinks without the PK index are not affected. See [RisingWave premium features](/get-started/premium-features).
+- Starting in v3.2.0, creating a sink or internal Iceberg table with the PK index requires the `IcebergSinkWithPkIndex` license feature. This license change does not affect sinks without the PK index. See [RisingWave premium features](/get-started/premium-features).
 </Note>
 
 ## Why use a primary key index
@@ -49,7 +49,7 @@ For each change from the upstream query, the sink does the following:
 
 Writers are sharded by primary key, so every key is always handled by the same parallel writer. A second stage groups the deleted positions by data file and merges them with that file's existing delete file.
 
-At each sink commit, which occurs every `commit_checkpoint_interval` checkpoints, the meta node commits the new data files and delete files to Iceberg in one snapshot. It then persists the matching PK index state. Commits are tracked so that recovery neither loses nor duplicates them. As with other Iceberg sinks, changes are visible to Iceberg readers only after the commit. `FLUSH` does not wait for it.
+Normally, the sink commits every `commit_checkpoint_interval` checkpoints. Compaction can force an earlier commit. The Meta node first records the pending files and persists the corresponding PK index state in Hummock. It then commits the data files and delete files to Iceberg in one snapshot. If a failure interrupts this sequence, RisingWave uses the persisted checkpoint to determine which pending commits to finish. Iceberg readers see changes only after the Iceberg commit. `FLUSH` does not wait for it.
 
 ### Compaction
 
@@ -84,7 +84,7 @@ To decide, compare the extra RisingWave state (one index entry per live row) and
 
 | Requirement | Details |
 | :-- | :-- |
-| License | The `IcebergSinkWithPkIndex` feature must be available. |
+| License | In v3.2.0 and later, the license must include `IcebergSinkWithPkIndex`. |
 | `type` | Must be `'upsert'`. |
 | `write_mode` | Must be `'merge-on-read'`, which is the default. |
 | `format_version` | `2` (default) or `3`. An existing target table must also be V2 or later. |
@@ -197,7 +197,7 @@ The last `UPDATE` changes every order of customer 1. The sink turns each one int
 </Step>
 <Step title="Verify the result">
 
-`FLUSH` does not wait for the Iceberg commit. After the next commit, which happens every `commit_checkpoint_interval` checkpoints, read the table through an Iceberg source and inspect its files:
+`FLUSH` does not wait for the Iceberg commit. Once the sink has committed the changes, read the table through an Iceberg source and inspect its files:
 
 ```sql
 CREATE SOURCE orders_enriched_check
@@ -231,14 +231,14 @@ WHERE source_name = 'orders_enriched_check'
 GROUP BY content, file_format;
 ```
 
-The result contains `Data` and `PositionDeletes` files and no `EqualityDeletes`. For a V3 table, the position deletes use the `puffin` format.
+The sink writes `Data` and `PositionDeletes` files. If compaction has already applied the deletes, you might see only `Data` files. For a V3 table, the position deletes use the `puffin` format.
 
 </Step>
 </Steps>
 
 ### Internal Iceberg tables
 
-[Internal Iceberg tables](/iceberg/internal-iceberg-tables) accept the same option. The table's primary key becomes the Iceberg primary key.
+Before running this example, [create an Iceberg connection and set `iceberg_engine_connection`](/iceberg/internal-iceberg-tables#create-an-internal-iceberg-table). The table's primary key becomes the Iceberg primary key.
 
 ```sql
 CREATE TABLE orders_lake (
@@ -254,12 +254,12 @@ CREATE TABLE orders_lake (
 For internal tables, automatic compaction is enabled by default. Change settings with `ALTER TABLE ... CONNECTOR WITH (...)`, not on the internal sink. Internal tables without the PK index reject floating-point and composite (for example, struct) primary key columns because equality deletes cannot use them. Tables with the PK index never write equality deletes, so this check does not apply.
 
 <Note>
-Schema changes are not yet supported for internal Iceberg tables with the PK index. `ALTER TABLE ... ADD COLUMN` and `ALTER TABLE ... DROP COLUMN` on these tables are rejected. Support is planned for a future release.
+In v3.2.0, internal Iceberg tables with the PK index reject `ALTER TABLE ... ADD COLUMN` and `ALTER TABLE ... DROP COLUMN`.
 </Note>
 
 ## Maintenance
 
-PK-index sinks use the same [maintenance](/iceberg/maintenance) framework as other Iceberg sinks, with these differences:
+In v3.2.0, PK-index sinks use the same [maintenance](/iceberg/maintenance) framework as other Iceberg sinks, with these differences:
 
 | Option | Behavior with the PK index |
 | :-- | :-- |
@@ -267,9 +267,10 @@ PK-index sinks use the same [maintenance](/iceberg/maintenance) framework as oth
 | `compaction.type` | Supported as for other merge-on-read sinks. Default: `auto` when the `IcebergCompaction` license feature is available, otherwise `full`. |
 | `compaction.delete_ratio_percent` | For `auto` and `files-with-delete`, selects data files with deletes whose deleted-row share is at least this percentage. `auto` can also rewrite small files below this threshold, and `full` rewrites all data files regardless of it. Range `1`–`100`. Default: `30`. |
 | `compaction.max_snapshots_num`, `compaction.delete_files_count_threshold` | Have no effect. These cannot be changed with `ALTER`. |
-| `compaction.write_parquet_compression`, `compaction.write_parquet_max_row_group_rows`, `compaction.write_parquet_max_row_group_bytes` | Set them when you create the sink. They cannot be changed with `ALTER`. |
+| `compaction.write_parquet_compression`, `compaction.write_parquet_max_row_group_bytes` | Set them when you create the sink. They cannot be changed with `ALTER`. |
 | `commit_checkpoint_interval` | Can be changed with `ALTER` while the sink is running. Pending changes are kept. |
-| Snapshot expiration, manifest rewrite, orphan file cleanup | Apply as usual. |
+| Snapshot expiration and orphan file cleanup | Follow the usual maintenance settings. |
+| Manifest rewrite | Supported for V2 only. V3 rejects `enable_manifest_rewrite = true`. |
 
 `VACUUM FULL` runs a compaction task and waits until the sink has applied it. View scheduled compaction in `rw_iceberg_compaction_schedules`.
 
@@ -277,8 +278,8 @@ PK-index sinks use the same [maintenance](/iceberg/maintenance) framework as oth
 
 ### Correctness
 
-- **RisingWave must be the only writer.** The PK index knows only the files that this sink wrote and the compactions that RisingWave coordinated. If another engine writes rows, deletes rows, compacts, or rewrites files in the table, deletes can silently miss their target rows or deleted rows can reappear. Use RisingWave's own maintenance instead of external compaction jobs.
-- **Do not change the table's data location.** Do not change the table location or the `write.data.path` or `write.folder-storage.path` properties after the sink is created. The index stores file identifiers relative to the data location, so after a move, deletes silently have no effect.
+- **This sink must be the only writer.** The PK index knows only the files that this sink wrote and the compactions that RisingWave coordinated. If another engine writes rows, deletes rows, compacts, or rewrites files in the table, deletes can silently miss their target rows or deleted rows can reappear. Use RisingWave's own maintenance instead of external compaction jobs.
+- **Do not change the table's data location.** Do not change the table location or the `write.data.path` or `write.folder-storage.path` properties after the sink is created. New sinks in v3.2.0 reconstruct file paths from the data location and file identifiers. After a move, deletes can silently miss the original files.
 - **External schema or partition evolution fails the commit.** If another tool changes the schema or partition spec, the sink stops committing and reports an error.
 
 ### Unsupported features
@@ -303,7 +304,7 @@ PK-index sinks use the same [maintenance](/iceberg/maintenance) framework as oth
 
 ## Troubleshooting
 
-| Error message contains | Cause and fix |
+| Error or symptom | Cause and fix |
 | :-- | :-- |
 | `does not allow a user-specified primary_key` | Remove `primary_key`. To change the key, change the upstream query's stream key. |
 | `requires create_table_if_not_exists='true'` | The stream key has hidden columns that must be added to the Iceberg table. Either set `create_table_if_not_exists = 'true'` with a new table, or select the key columns explicitly in the upstream query. |

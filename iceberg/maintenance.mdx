@@ -43,16 +43,17 @@ For example, with `compaction_interval_sec = 600` and `compaction.trigger_snapsh
 
 ### Compaction types
 
-RisingWave supports three compaction types for Iceberg tables. You can specify the type using the `compaction.type` parameter.
+For merge-on-read sinks and internal tables, set `compaction.type` to choose how RisingWave selects files. In v3.2.0, the default is `auto` with the `IcebergCompaction` license feature and `full` otherwise.
 
 | Compaction type | Description |
 |:--|:--|
-| `full` | Rewrites all data files. This is the default type. |
+| `auto` | Selects small files and files that meet the delete threshold. |
+| `full` | Rewrites all data files. |
 | `small-files` | Only compacts files smaller than a specified threshold. Use the `compaction.small_files_threshold_mb` parameter to set the threshold. |
-| `files-with-delete` | Only compacts data files that have associated delete files. Use the `compaction.delete_files_count_threshold` parameter to set the minimum number of delete files to trigger compaction. |
+| `files-with-delete` | Selects files by the percentage of deleted rows for PK-index sinks and by the number of delete files for other merge-on-read sinks. |
 
 <Note>
-The `small-files` and `files-with-delete` compaction types are only supported in Merge-on-Read mode. Copy-on-Write mode only supports the `full` compaction type.
+Only `full` can be selected without the `IcebergCompaction` license feature. For copy-on-write, omit `compaction.type`. RisingWave selects the policy automatically and rejects explicit values.
 </Note>
 
 ### Parameters
@@ -63,7 +64,7 @@ Configure automatic maintenance by specifying the following parameters in the `W
 
 | Parameter | Description |
 |:--|:--|
-| `enable_compaction` | Optional. Set to `true` to enable automatic data file compaction. Default: `false`. |
+| `enable_compaction` | Optional. Set to `true` to enable automatic data file compaction. Defaults to `false` for external sinks and `true` for internal Iceberg tables. |
 | `compaction_interval_sec` | Optional. The time-based trigger interval in seconds for data file compaction. When it elapses, compaction becomes eligible if there is at least one pending snapshot commit. Reaching `compaction.trigger_snapshot_count` can trigger compaction earlier. It does not control manifest rewrite or snapshot expiration. Default: `3600`. |
 | `enable_snapshot_expiration` | Optional. Set to `true` to enable snapshot expiration. Default: `true`. |
 | `snapshot_expiration_max_age_millis` | Optional. The maximum age (in milliseconds) for a snapshot to be retained. If unspecified, RisingWave uses the default retention behavior. To keep only the latest snapshot, set this to `0`. |
@@ -90,33 +91,34 @@ See [Orphan file cleanup](#orphan-file-cleanup) for how files are selected and t
 
 | Parameter | Description |
 |:--|:--|
-| `compaction.type` | Optional. The compaction strategy: `full`, `small-files`, or `files-with-delete`. Default: `full`. |
-| `compaction.max_snapshots_num` | Optional. The maximum number of snapshots allowed since the last rewrite operation. If set, the sink will pause if this number is exceeded until compaction completes. If `enable_compaction = true` and this parameter is not set, RisingWave uses `1000` by default. If `enable_compaction = false`, the gate remains disabled unless you explicitly set a positive value. `0` is not allowed. |
+| `compaction.type` | Optional for merge-on-read. See [Compaction types](#compaction-types) for values and defaults. Omit for copy-on-write. |
+| `compaction.max_snapshots_num` | Optional. Ignored by PK-index sinks. For other sinks, the maximum number of snapshots allowed since the last rewrite operation. If set, the sink will pause if this number is exceeded until compaction completes. If `enable_compaction = true` and this parameter is not set, RisingWave uses `1000` by default. If `enable_compaction = false`, the gate remains disabled unless you explicitly set a positive value. `0` is not allowed. |
 | `compaction.trigger_snapshot_count` | Optional. The number of pending snapshot commits that triggers data file compaction early, without waiting for `compaction_interval_sec`. The conditions use OR logic: compaction can also be triggered when the interval elapses with at least one pending snapshot commit. See [Compaction triggers](#compaction-triggers). |
 | `compaction.target_file_size_mb` | Optional. The target output file size in MB. Applies to both sink writes and compaction. Default: `1024`. |
-| `compaction.write_parquet_compression` | Optional. The Parquet compression codec for output files. Accepted values: `uncompressed`, `snappy`, `gzip`, `lzo`, `brotli`, `lz4`, `zstd`. Default: `snappy`. Supports dynamic updates via `ALTER SINK`. |
-| `compaction.write_parquet_max_row_group_rows` | Optional. The maximum number of rows per Parquet row group. Must be greater than 0. Default: `122880`. Supports dynamic updates via `ALTER SINK`. |
-| `compaction.small_files_threshold_mb` | Optional. For `small-files` compaction type, the threshold size in MB below which files will be compacted. |
-| `compaction.delete_files_count_threshold` | Optional. For `files-with-delete` compaction type, the minimum number of delete files associated with a data file required to trigger compaction. |
-| `compaction.delete_ratio_percent` | Optional. For [PK-index](/iceberg/pk-index-sink) compaction, the minimum percentage of deleted physical rows required to select a data file for compaction. Accepts values from `1` to `100`. Default: `30`. |
+| `compaction.write_parquet_compression` | Optional. The Parquet compression codec for output files. Accepted values: `uncompressed`, `snappy`, `gzip`, `lzo`, `brotli`, `lz4`, `zstd`. Default: `zstd`. PK-index sinks must set this at creation time to override the default. Other sinks can use `ALTER SINK`. |
+| `compaction.write_parquet_max_row_group_bytes` | Optional. The maximum size of a Parquet row group in bytes. Must be greater than 0. Default: `134217728` (128 MiB). PK-index sinks can only set this at creation time. |
+| `compaction.small_files_threshold_mb` | Optional. For `small-files` and `auto`, the threshold size in MB below which files will be compacted. |
+| `compaction.delete_files_count_threshold` | Optional. For `files-with-delete` and `auto`, the minimum number of delete files associated with a data file for delete-based selection. PK-index sinks ignore this option. |
+| `compaction.delete_ratio_percent` | Optional. For [PK-index sinks](/iceberg/pk-index-sink#maintenance) using `auto` or `files-with-delete`, the minimum percentage of deleted rows for delete-based selection. `auto` can also select small files below the threshold. Accepts values from `1` to `100`. Default: `30`. |
 
 <Warning>
-**Deprecated storage config**: The node-level storage config `iceberg_compaction_write_parquet_max_row_group_rows` is deprecated. Use the sink-level parameter `compaction.write_parquet_max_row_group_rows` instead.
+The node-level setting `iceberg_compaction_write_parquet_max_row_group_rows` is deprecated. The sink also accepts but ignores `compaction.write_parquet_max_row_group_rows`. Use `compaction.write_parquet_max_row_group_bytes` and specify a size in bytes.
 </Warning>
 
 ### Examples
 
-#### Full compaction (default)
+#### Full compaction
 
-The following example enables automatic compaction with the default `full` compaction type:
+This example explicitly selects `full` compaction for an internal Iceberg table.
 
 ```sql
 CREATE TABLE my_iceberg_table (
     id INT PRIMARY KEY, 
     name VARCHAR
 ) WITH (
-    enable_compaction = true, 
-    compaction_interval_sec = 1800, 
+    enable_compaction = true,
+    compaction.type = 'full',
+    compaction_interval_sec = 1800,
     enable_snapshot_expiration = true,
     snapshot_expiration_retain_last = 10
 ) ENGINE = iceberg;
