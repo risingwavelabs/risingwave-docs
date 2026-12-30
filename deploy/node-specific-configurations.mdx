@@ -146,6 +146,23 @@ Storage configurations can be set in `[storage]` and `[storage.xxx]` sections.
 
 RisingWave v3.2 fetches SSTable metadata sequentially when initializing a state store scan. If you set `sstable_meta_fetch_concurrency` in an earlier v3.2 development build, remove it from the `[storage]` section before upgrading.
 
+#### S3 HTTP client rotation
+
+This setting is available in RisingWave v3.2.
+
+For S3 and MinIO, RisingWave can periodically replace the HTTP client used by the default OpenDAL backend. This lets new connections resolve the endpoint again after DNS changes. The AWS SDK backend ignores this setting.
+
+The following example sets the rotation interval to 60,000 milliseconds (one minute).
+
+```toml
+[storage.object_store.s3]
+http_client_rotation_interval_ms = 60000
+```
+
+The option is disabled by default. When set, the value must be greater than `0`. The first rotation is scheduled after one interval plus a random delay of up to one interval. Later rotations use the configured interval.
+
+In-flight requests can continue on the previous client. Rotation does not limit connection lifetimes or guarantee that a new connection reaches a different server.
+
 #### File cache and block cache
 
 In RisingWave, several node-specific configurations are provided to control the refilling process of file cache and block cache.
