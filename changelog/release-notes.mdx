@@ -52,12 +52,12 @@ RisingWave v3.2.0 adds streaming pattern matching, automatic changelog retention
 - Capture changes with the dedicated `mariadb-cdc` connector. [#27335](https://github.com/risingwavelabs/risingwave/pull/27335)
 - On CDC tables created with `(*)`, use `column.exclude.list` to omit columns from both snapshot and streaming reads. Primary key columns cannot be excluded. [#27615](https://github.com/risingwavelabs/risingwave/pull/27615)
 - Oracle CDC handles large rows and wide `NUMBER` columns more reliably during snapshot reads. The connector requires the `OracleCdcSource` license feature. [#28417](https://github.com/risingwavelabs/risingwave/pull/28417)
-- Query SQL Server directly from batch SQL using `mssql_query`. [#26843](https://github.com/risingwavelabs/risingwave/pull/26843)
+- Query SQL Server from batch SQL using `mssql_query`. Both the direct connection and shared source forms require the `SqlServerCdcSource` license feature. [#26843](https://github.com/risingwavelabs/risingwave/pull/26843)
 - Read NATS message headers with `INCLUDE header`. HTTP sinks support `method = 'PUT'` and still default to `POST`. [#26635](https://github.com/risingwavelabs/risingwave/pull/26635) [#26822](https://github.com/risingwavelabs/risingwave/pull/26822)
 - Write changes to Google Cloud Firestore with the `FirestoreSink` license feature. [#24728](https://github.com/risingwavelabs/risingwave/pull/24728)
 - Use `REPLACE SINK` with exactly-once sinks, including Iceberg sinks with pending commits. Neither the existing sink nor its replacement can be an Iceberg sink with `enable_pk_index = 'true'`. [#26138](https://github.com/risingwavelabs/risingwave/pull/26138)
-- Table owners and superusers with the `TableCacheWarmUp` license feature can call `rw_warmup(table_id)` to warm a table’s caches and return the number of keys scanned across compute nodes. [#28039](https://github.com/risingwavelabs/risingwave/pull/28039)
-- Inspect and change a node's log filters without restarting it using `risectl log get`, `risectl log set`, and `risectl log reset`. [#28012](https://github.com/risingwavelabs/risingwave/pull/28012)
+- With the `TableCacheWarmUp` license feature, object owners and superusers can call `rw_warmup(table_id)` in batch queries to warm caches for Hummock-backed tables, materialized views, and standard indexes. The function returns the number of keys scanned across streaming compute nodes. [#28039](https://github.com/risingwavelabs/risingwave/pull/28039)
+- Inspect and change a node's log filters without restarting it using `risectl log get`, `risectl log set`, and `risectl log reset`. Use v3.2 or later for both `risectl` and the target nodes. [#28012](https://github.com/risingwavelabs/risingwave/pull/28012)
 
 ## Other correctness fixes
 
