@@ -1,0 +1,92 @@
+---
+title: "MATCH_RECOGNIZE"
+description: "Find sequences of events in an append-only stream and use watermarks to match rows in event-time order."
+---
+
+Use `MATCH_RECOGNIZE` in the `FROM` clause of a streaming query to detect a sequence of consecutive events. RisingWave v3.2 matches events within each partition and produces one row per match. You can query the resulting materialized view, but you cannot run `MATCH_RECOGNIZE` directly in a batch query.
+
+## Detect a successful sign-in after repeated failures
+
+Suppose you want to find accounts where at least two consecutive sign-in attempts fail and the next attempt succeeds, all within five minutes. Events can arrive out of order, and attempts by other accounts can occur between them.
+
+Create an append-only table with a [watermark](/processing/watermarks) ten seconds behind the latest event time. For reproducible results in this example, set streaming parallelism to one and wait for each write to flush.
+
+```sql
+SET STREAMING_PARALLELISM = 1;
+SET RW_IMPLICIT_FLUSH TO true;
+
+CREATE TABLE login_events (
+    account_id INT,
+    event_time TIMESTAMP,
+    event_id INT,
+    outcome VARCHAR,
+    WATERMARK FOR event_time AS event_time - INTERVAL '10 seconds'
+) APPEND ONLY;
+```
+
+Create a materialized view that evaluates the sequence for each account. Name the output columns explicitly so the partition key appears as `account_id` instead of the default `partition_0`.
+
+```sql
+CREATE MATERIALIZED VIEW recovered_logins (
+    account_id, first_failure, signed_in_at, failures
+) AS
+SELECT * FROM login_events
+MATCH_RECOGNIZE (
+    PARTITION BY account_id
+    ORDER BY event_time, event_id
+    MEASURES FIRST(f.event_time) AS first_failure,
+             s.event_time AS signed_in_at,
+             COUNT(f.event_time) AS failures
+    ONE ROW PER MATCH
+    AFTER MATCH SKIP PAST LAST ROW
+    PATTERN (f{2,} s)
+    WITHIN INTERVAL '5 minutes'
+    DEFINE f AS f.outcome = 'failure',
+           s AS s.outcome = 'success'
+);
+```
+
+- `PARTITION BY` separates accounts. `ORDER BY` sorts each account's events by time, using the event ID to break ties.
+- `DEFINE` labels each failure with `f` and each success with `s`. In `PATTERN (f{2,} s)`, `{2,}` means two or more repetitions. The success must immediately follow the failures in event-time order.
+- `WITHIN` measures the span from the first event to the last. A success exactly five minutes after the first failure still qualifies.
+- `MEASURES` adds the first failure time, the success time, and the number of failures to the partition key in the output.
+- `AFTER MATCH SKIP PAST LAST ROW` starts the next search after the success. To allow overlapping matches, use `AFTER MATCH SKIP TO NEXT ROW` to resume one row after the start of the match.
+
+## Observe when a match appears
+
+Insert three events out of event-time order.
+
+```sql
+INSERT INTO login_events VALUES
+    (7, '2026-01-01 09:00:00', 1, 'failure'),
+    (7, '2026-01-01 09:00:08', 3, 'success'),
+    (7, '2026-01-01 09:00:04', 2, 'failure');
+SELECT count(*) FROM recovered_logins;
+```
+
+The count is `0`. The watermark is at `08:59:58`. RisingWave buffers events until their timestamps are strictly earlier than the watermark, so it can still put the two failures in the correct order.
+
+Insert another event to advance the watermark to `09:00:10`.
+
+```sql
+INSERT INTO login_events VALUES
+    (7, '2026-01-01 09:00:20', 4, 'success');
+SELECT * FROM recovered_logins;
+```
+
+```text
+account_id | first_failure       | signed_in_at        | failures
+-----------+---------------------+---------------------+---------
+7          | 2026-01-01 09:00:00 | 2026-01-01 09:00:08 | 2
+```
+
+The event at `09:00:20` advances the watermark but stays outside the match. If the input stops advancing the watermark, waiting five minutes of wall-clock time does not finalize pending matches.
+
+## Streaming requirements and limits
+
+- Use append-only input and at least one `PARTITION BY` column. Use plain column references for partitioning and ordering. To use an expression, compute it in an upstream view first.
+- Order by a column with a watermark first. RisingWave drops rows where this column is `NULL`. All order columns must be ascending with the default null ordering. Include a stable tie-breaker if events can share a timestamp.
+- The table in this example discards incoming events older than the current watermark. An event exactly at the watermark can still arrive. The match output does not carry a watermark.
+- Only `ONE ROW PER MATCH` is supported. Give each `MEASURES` expression an alias with `AS`. A reference like `s.event_time` returns the last value for that variable. Use `FIRST`, `LAST`, and aggregates such as `COUNT` as separate measures.
+- In `DEFINE`, `PREV` can refer only to earlier rows guaranteed to be within the match. `NEXT` is unsupported. Neither function is available in `MEASURES`.
+- Use a positive constant bound for `WITHIN`. For timestamps, use an interval without negative components or calendar months or years. Without `WITHIN`, incomplete matches can remain in state indefinitely. Patterns with unbounded repetitions can then accumulate an unbounded number of rows.
