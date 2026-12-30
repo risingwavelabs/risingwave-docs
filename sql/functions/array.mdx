@@ -231,10 +231,12 @@ array_replace(array[7, null, 8, null], null, 0.5) → {7,0.5,8,0.5}
 
 ### `array_sort`[](#array%5Fsort "Direct link to array_sort")
 
-Sorts the elements of an array in ascending order.
+Sorts the elements of an array. By default, values appear in ascending order with nulls last.
+
+Starting in v3.2, pass `true` as the second argument to sort in descending order or as the third argument to put nulls first. Both optional arguments default to `false`.
 
 ```sql
-array_sort ( array ) → array
+array_sort ( array [, descending [, nulls_first ]] ) → array
 ```
 
 ```sql
@@ -243,6 +245,10 @@ array_sort(array[-1000, 2000, 0]) → {-1000,0,2000}
 array_sort(array['abcdef', 'aacedf', 'aaadef']) → {aaadef,aacedf,abcdef}
 
 array_sort(array[3, 2, NULL, 1, NULL]) → {1,2,3,NULL,NULL}
+
+array_sort(array[3, 2, NULL, 1, NULL], true) → {3,2,1,NULL,NULL}
+
+array_sort(array[3, 2, NULL, 1, NULL], true, true) → {NULL,NULL,3,2,1}
 ```
 
 ### `array_sum`[](#array%5Fsum "Direct link to array_sum")
