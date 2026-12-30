@@ -73,9 +73,10 @@ The following table summarizes the parameters used for configuring security:
 | `properties.sasl.kerberos.service.name` | The Kerberos service name. Required for SASL/GSSAPI.                                                                                                                                                           | Yes (for GSSAPI)     |
 | `properties.sasl.kerberos.keytab`       | The path to the Kerberos keytab file. Required for SASL/GSSAPI.                                                                                                                                                    | Yes (for GSSAPI)     |
 | `properties.sasl.kerberos.principal`    | The Kerberos principal name. Required for SASL/GSSAPI.                                                                                                                                                              | Yes (for GSSAPI)     |
-| `properties.sasl.kerberos.kinit.cmd`    | The shell command used to obtain or refresh a Kerberos ticket. Required for SASL/GSSAPI.                                                                                                                              | Yes (for GSSAPI)     |
 | `properties.sasl.kerberos.min.time.before.relogin` | The minimum time in milliseconds that must pass before the client automatically refreshes the Kerberos ticket.                                                                                                 | Yes (for GSSAPI)     |
 | `properties.sasl.oauthbearer.config`    | The configuration string for SASL/OAUTHBEARER. See the [librdkafka documentation](https://github.com/confluentinc/librdkafka/blob/master/CONFIGURATION.md) for details on the format. *Important:* RisingWave only supports unsecured client-side tokens for `OAUTHBEARER`. | Yes (for OAUTHBEARER)|
+
+Before v3.2, use the optional `properties.sasl.kerberos.kinit.cmd` setting if you need a custom command to obtain or renew Kerberos tickets for SASL/GSSAPI. RisingWave v3.2 and other builds with [PR #27608](https://github.com/risingwavelabs/risingwave/pull/27608) set the `kinit` command internally and reject this option. When upgrading, remove it from your DDL and check that neither the keytab path nor the principal starts with `-` or contains a single quote (`'`).
 
 ## Format and encoding options
 
