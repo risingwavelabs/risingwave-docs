@@ -157,23 +157,30 @@ JOIN public.t2 ON t1.v1 = t2.v2;
 
 ### Cross-database materialized views and sinks
 
-Starting in v3.2, when you create a materialized view or sink that reads from another database, RisingWave creates an internal subscription for each upstream table or materialized view in that database. You do not need to create subscriptions manually.
+**Before v3.2**, create an active subscription in the upstream database for each table or materialized view that a cross-database materialized view or sink reads. Keep the subscription active and set its retention period long enough to cover downstream lag and downtime.
 
-RisingWave retains the upstream changelog based on downstream progress, without a fixed retention window. Internal subscriptions are hidden from `rw_catalog.rw_subscriptions` and are removed when you drop the downstream job. Upgrading creates internal subscriptions for existing cross-database jobs and leaves user-created subscriptions in place.
+**Starting in v3.2**, RisingWave creates and manages these subscriptions automatically. On builds that include [PR #27195](https://github.com/risingwavelabs/risingwave/pull/27195), you can omit `CREATE SUBSCRIPTION`.
 
-This automatic behavior and the following example require a build with [PR #27195](https://github.com/risingwavelabs/risingwave/pull/27195). In `psql`, connect to two existing databases, `d1` and `d2`, to create a table and a cross-database materialized view.
+With automatic subscriptions, RisingWave retains the upstream changelog based on downstream progress, without a fixed retention window. Internal subscriptions are hidden from `rw_catalog.rw_subscriptions` and are removed when you drop the downstream job. Upgrading creates internal subscriptions for existing cross-database jobs and leaves user-created subscriptions in place.
+
+This `psql` example uses two existing databases, `d1` and `d2`. First, create the upstream table in `d1`.
 
 ```sql
 \c d1
 CREATE TABLE t1 (v1 INT);
-\c d2
-CREATE MATERIALIZED VIEW mv1 AS SELECT * FROM d1.public.t1;
 ```
 
-**In v3.1.2**, each upstream relation requires an active subscription. In the example above, run the following statement in `d1` after creating `t1` and before switching to `d2`. Keep the subscription active and choose a retention period long enough to cover downstream lag and downtime.
+If you use a version **earlier than v3.2**, run the following statement in `d1`. Skip this step on v3.2 or later.
 
 ```sql
 CREATE SUBSCRIPTION sub FROM t1 WITH (retention = '1D');
+```
+
+Finally, create the downstream materialized view in `d2`.
+
+```sql
+\c d2
+CREATE MATERIALIZED VIEW mv1 AS SELECT * FROM d1.public.t1;
 ```
 
 <Note>
@@ -182,7 +189,7 @@ A cross-database materialized view or sink can run in its own database's resourc
 
 ### Handling stale cross-database consumers
 
-In v3.1.2, a downstream job can stop applying updates if it falls behind the upstream subscription's retention window. Increasing retention or upgrading cannot restore expired changelog entries. If the required entries have expired, recreate the affected materialized view from the current upstream state. Before recreating a sink, check how the destination handles duplicate records because a new backfill can resend data.
+Before v3.2, a downstream job can stop applying updates if it falls behind the upstream subscription's retention window. Increasing retention or upgrading cannot restore expired changelog entries. If the required entries have expired, recreate the affected materialized view from the current upstream state. Before recreating a sink, check how the destination handles duplicate records because a new backfill can resend data.
 
 ## Common use cases and benefits summary
 
