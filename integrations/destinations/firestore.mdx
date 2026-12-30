@@ -4,7 +4,7 @@ sidebarTitle: Google Cloud Firestore
 description: "Learn how to sink data from RisingWave to Google Cloud Firestore."
 ---
 
-The Firestore sink requires a build that includes [PR #24728](https://github.com/risingwavelabs/risingwave/pull/24728). This change is unavailable in RisingWave v3.1.2.
+The Firestore sink is available in RisingWave v3.2 and other builds that include [PR #24728](https://github.com/risingwavelabs/risingwave/pull/24728). RisingWave v3.1.2 does not include this connector.
 
 [Cloud Firestore](https://cloud.google.com/firestore/docs/overview) is a serverless document database on Google Cloud. The Firestore sink writes inserts, updates, and deletes from RisingWave to a Firestore collection.
 
@@ -45,7 +45,7 @@ WITH (
 | `firestore.max_batch_size` | **Optional**. Maximum number of writes in one batch. The value must be from 1 through 500. Defaults to `500`. |
 | `firestore.max_future_send_nums` | **Optional**. Maximum number of concurrent batch write requests within a chunk. The value must be greater than 0. Defaults to `256`. Chunks are written sequentially to preserve per-document mutation order. |
 
-You must provide either a sink primary key or `firestore.document_id_column`. For an upsert sink, set `type = 'upsert'` and specify `primary_key` so that updates and deletes are propagated correctly.
+You must provide either a sink primary key or `firestore.document_id_column`. For an upsert sink, set `type = 'upsert'` and specify `primary_key`.
 
 ## Create a Firestore sink
 
@@ -80,7 +80,9 @@ The secret must contain the JSON content, not a path to a key file. If the Risin
 
 ## Document IDs and subcollections
 
-Values from `firestore.document_id_column` must be non-NULL, no longer than 1,500 bytes, and valid Firestore document IDs. They cannot contain `/`, equal `.` or `..`, or use a name that starts and ends with `__`. Duplicate values in the same resolved collection map different RisingWave rows to the same Firestore document.
+For upsert sinks, use sink primary key columns for the document ID and any parent document IDs. Each key should identify a single, stable document path. If the path changes while the key stays the same, RisingWave can write the new document without deleting the old one.
+
+Document IDs, including parent IDs, must be non-NULL, nonempty, and at most 1,500 bytes long. They cannot contain `/`, equal `.` or `..`, or use a name that starts and ends with `__`. Rows with the same document ID in the same collection write to the same document.
 
 To write to subcollections, use a column placeholder as a complete parent-document segment in `firestore.collection`:
 
