@@ -13,52 +13,75 @@ The AS CHANGELOG clause adds two metadata columns:
 ## Syntax
 
 ```sql
-WITH table_name AS CHANGELOG FROM source_table [KEY (column_name [, ...])]
-SELECT ... FROM table_name;
+CREATE MATERIALIZED VIEW view_name AS
+WITH changes AS CHANGELOG FROM source_table
+    [KEY (column_name [, ...])]
+    [DISTRIBUTED BY (column_name [, ...])]
+SELECT ... FROM changes;
 ```
 
-This uses common table expression (CTE) syntax within `CREATE MATERIALIZED VIEW` or `CREATE SINK`. It exposes changes from the source relation as rows with metadata columns. The optional `KEY` clause enables keyed changelogs; omit it to retain the existing per-change behavior.
+Use this common table expression (CTE) inside `CREATE MATERIALIZED VIEW` or `CREATE SINK`. To include the hidden `_changelog_row_id` column in the output, select it explicitly.
+
+- `KEY` groups changes for compaction within each barrier interval. Without it, the changelog exposes individual changes received from the input.
+- `DISTRIBUTED BY` chooses the columns used to calculate the virtual node (vnode) encoded in each `_changelog_row_id`. The same combination of values maps to the same vnode. Each distribution column must be visible in the source relation and appear only once in the list.
+- You can use either clause alone. When you use both, put `KEY` first and choose distribution columns from the declared key.
+
+<Note>
+Before v3.2, omit `DISTRIBUTED BY` from changelog CTEs. This clause is available in v3.2. `KEY` has separate version requirements. It is available in v3.2 and was backported to the v3.0 series in v3.0.5 and the v3.1 series in v3.1.1.
+</Note>
 
 ## Example
 
-```sql Create MV
-CREATE MATERIALIZED VIEW ss_mv AS
-WITH sub AS CHANGELOG FROM user_behaviors
-SELECT
-    user_id,
-    target_id,
-    event_timestamp AT TIME ZONE 'America/Indiana/Indianapolis' AS event_timestamp,
-    changelog_op AS __op,
-    _changelog_row_id::bigint AS __row_id
-FROM
-    sub;
+Create a changelog that records individual changes to an order.
+
+```sql
+SET RW_IMPLICIT_FLUSH TO true;
+
+CREATE TABLE orders (
+    tenant_id INT,
+    order_id INT,
+    status VARCHAR,
+    PRIMARY KEY (tenant_id, order_id)
+);
+
+CREATE MATERIALIZED VIEW order_history AS
+WITH changes AS CHANGELOG FROM orders
+SELECT tenant_id, order_id, status, changelog_op,
+       _changelog_row_id AS event_id
+FROM changes;
+
+INSERT INTO orders VALUES (1, 42, 'pending');
+UPDATE orders SET status = 'paid' WHERE tenant_id = 1 AND order_id = 42;
+
+SELECT status, changelog_op FROM order_history
+WHERE tenant_id = 1 AND order_id = 42
+ORDER BY event_id;
 ```
 
-```sql Changelog operation
-INSERT INTO user_behaviors (v1, v2) VALUES (1, 1);
-INSERT INTO user_behaviors (v1, v2) VALUES (2, 2);
-
-DELETE FROM user_behaviors WHERE v1 = 2;
-
-UPDATE user_behaviors SET v2 = 100 WHERE v1 = 1;
-
+```text
+status  | changelog_op
+--------+-------------
+pending | 1
+pending | 4
+paid    | 3
 ```
 
-```sql Query MV
-SELECT * FROM ss_mv;
+## Distribute changes by tenant
 
--------RESULT
-v1  v2  changelog_op
-1   1   1
-2   2   1
-2   2   2
-1   1   4
-1   100 3
+In RisingWave v3.2, use the following view to keep all orders for a tenant on the same vnode. Compaction still uses the full declared key together with the upstream stream key, so orders for the same tenant remain distinct.
+
+```sql
+CREATE MATERIALIZED VIEW tenant_order_changes AS
+WITH changes AS CHANGELOG FROM orders
+    KEY (tenant_id, order_id) DISTRIBUTED BY (tenant_id)
+SELECT tenant_id, order_id, status, changelog_op,
+       _changelog_row_id AS event_id
+FROM changes;
 ```
 
 ## Keyed changelogs
 
-Use `KEY (column_name [, ...])` to group change events by a business key. Each key column must be a distinct, visible column in the source relation. This key controls how changes are distributed and ordered; it does not declare a primary key or enforce uniqueness.
+Use `KEY (column_name [, ...])` to group change events by a business key. Each key column must be a distinct, visible column in the source relation. This key controls how changes are compacted and ordered; it does not declare a primary key or enforce uniqueness. If you omit `DISTRIBUTED BY`, the key columns also determine distribution.
 
 Keyed changelogs buffer changes until each barrier. They compact changes using the upstream stream key together with the declared key, removing intermediate changes that cancel out within that interval. For rows sharing the declared key, removal events are emitted before addition events. This ensures that replacing a row leaves its addition as the latest event, even if the upstream insert arrives before the delete. Multiple upstream rows with the same declared key can still produce separate events.
 
