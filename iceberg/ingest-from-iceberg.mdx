@@ -92,7 +92,7 @@ WITH (
 
 ### Stream updates and deletes
 
-Set `streaming_updates = 'true'` to ingest an initial snapshot and then continuously propagate inserts, updates, and deletes. You can use either `CREATE SOURCE` or `CREATE TABLE`; in both cases, specify a logical primary key whose columns uniquely identify the rows written by the upstream RisingWave PK-index sink.
+Set `streaming_updates = 'true'` to ingest an initial snapshot and then continuously propagate inserts, updates, and deletes. You can use either `CREATE SOURCE` or `CREATE TABLE`; in both cases, specify a logical primary key whose columns uniquely identify the rows written by the upstream [RisingWave PK-index sink](/iceberg/pk-index-sink).
 
 ```sql
 CREATE SOURCE iceberg_updates (PRIMARY KEY (id))
@@ -110,7 +110,7 @@ WITH (
 The schema is still inferred from Iceberg. The `PRIMARY KEY` clause declares the logical key; do not define column names or types in the statement.
 
 <Warning>
-Streaming update ingestion is intended only for Iceberg tables produced by a RisingWave PK-index writer, such as an [upsert Iceberg sink](/iceberg/deliver-to-iceberg). It is not a general CDC reader for tables written by arbitrary Iceberg writers.
+Streaming update ingestion is intended only for Iceberg tables produced by a RisingWave PK-index writer, such as an [upsert Iceberg sink with `enable_pk_index = 'true'`](/iceberg/pk-index-sink). It is not a general CDC reader for tables written by arbitrary Iceberg writers.
 </Warning>
 
 The mode supports Iceberg V2 tables with file-scoped Parquet position deletes and Iceberg V3 tables with deletion vectors. Equality deletes are not supported. Without `streaming_updates = 'true'`, existing append-only, batch, and refresh behavior remains unchanged.

@@ -594,10 +594,11 @@ WITH (
 | properties.security.protocol                     | Set to SASL\_PLAINTEXT, as RisingWave does not support using SASL/GSSAPI with SSL. |
 | properties.sasl.mechanism                        | Set to GSSAPI.                                                                     |
 | properties.sasl.kerberos.service.name            |                                                                                    |
-| properties.sasl.kerberos.keytab                  |                                                                                    |
-| properties.sasl.kerberos.principal               |                                                                                    |
-| properties.sasl.kerberos.kinit.cmd               |                                                                                    |
+| properties.sasl.kerberos.keytab                  | Path to the Kerberos keytab file. |
+| properties.sasl.kerberos.principal               | Kerberos principal name. |
 | properties.sasl.kerberos.min.time.before.relogin |                                                                                    |
+
+Before v3.2, use the optional `properties.sasl.kerberos.kinit.cmd` setting if you need a custom command to obtain or renew Kerberos tickets for SASL/GSSAPI. Starting in v3.2, RisingWave sets the `kinit` command internally and rejects this option. When upgrading, remove it from your DDL and check that neither the keytab path nor the principal starts with `-` or contains a single quote (`'`).
 
 <Note>
 For the definitions of the parameters, see the [librdkafka properties list](https://github.com/edenhill/librdkafka/blob/master/CONFIGURATION.md). Note that the parameters in the list assumes all parameters start with `properties.` and therefore do not include this prefix.
@@ -620,7 +621,6 @@ WITH (
    properties.sasl.kerberos.service.name='kafka',
    properties.sasl.kerberos.keytab='/etc/krb5kdc/kafka.client.keytab',
    properties.sasl.kerberos.principal='kafkaclient4@AP-SOUTHEAST-1.COMPUTE.INTERNAL',
-   properties.sasl.kerberos.kinit.cmd='sudo kinit -R -kt "%{sasl.kerberos.keytab}" %{sasl.kerberos.principal} || sudo kinit -kt "%{sasl.kerberos.keytab}" %{sasl.kerberos.principal}',
    properties.sasl.kerberos.min.time.before.relogin='10000'
 ) FORMAT PLAIN ENCODE JSON;
 ```

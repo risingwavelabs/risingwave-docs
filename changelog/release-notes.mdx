@@ -11,6 +11,12 @@ description: This page summarizes changes in each version of RisingWave, includi
 - For an ASOF inequality such as `a.ts >= b.ts`, if both columns carry watermarks, the join propagates the smaller watermark on `a.ts` only, provided the join does not pad that column with `NULL`. The inequality alone no longer supplies a watermark for `b.ts`. Existing jobs keep the previous outer join behavior until you recreate them, except that ASOF jobs stalled waiting for the watermark on the larger side of the inequality can now emit results. [#28160](https://github.com/risingwavelabs/risingwave/pull/28160)
 - An ASOF join can revise an earlier result when a closer match arrives, even with append-only inputs. RisingWave now accounts for these updates in downstream aggregates such as `MIN` and `MAX`. Use a sink that accepts updates. Only force append-only output with `force_append_only = 'true'` if you can discard deletes and treat updates as inserts. [#28160](https://github.com/risingwavelabs/risingwave/pull/28160)
 
+## SQL and streaming
+
+- Speeds up index lookups that match every index column with `=`. Recreate existing indexes to benefit. [#28475](https://github.com/risingwavelabs/risingwave/pull/28475)
+- Improves index selection for batch joins and temporal joins when several indexes match the same join columns. [#28536](https://github.com/risingwavelabs/risingwave/pull/28536)
+- Fixes wrong results and errors in time travel queries for a time before an index was complete. [#28535](https://github.com/risingwavelabs/risingwave/pull/28535)
+
 </Update>
 
 <Update label="v3.2.0" description="Unreleased">

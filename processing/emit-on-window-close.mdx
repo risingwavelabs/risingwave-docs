@@ -38,7 +38,7 @@ GROUP BY window_start, window_end
 EMIT ON WINDOW CLOSE;
 ```
 
-Note that a watermark needs to be defined for the data source events.
+Define a watermark on the event-time column of the source. In RisingWave v3.2, the watermark filter drops rows with a null event time even before the first watermark arrives. `EMIT ON WINDOW CLOSE` also skips rows where the column it uses to close the window is null. This can be a derived column. If you need to keep these rows, handle the nulls before filtering.
 
 ```sql
 CREATE SOURCE t (

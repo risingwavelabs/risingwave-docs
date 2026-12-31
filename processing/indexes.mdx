@@ -77,6 +77,29 @@ SELECT * FROM customers JOIN orders ON c_custkey = o_custkey
 WHERE c_phone = '123456789';
 ```
 
+## How to decide the index columns?
+
+Put the columns that your queries match with `=` first, followed by the column that they filter by range, if any.
+
+Lookups that match every index column with `=` are the fastest, because RisingWave can skip data files that don't contain the given values. The difference is largest on frequently updated tables.
+
+```sql
+CREATE INDEX idx_o_clerk_date ON orders(o_clerk, o_orderdate);
+
+-- Fastest: matches every index column with `=`.
+SELECT * FROM orders
+WHERE o_clerk = 'Clerk#000000951' AND o_orderdate = '2026-01-01';
+
+-- Can be slower: matches only the first index column.
+SELECT * FROM orders WHERE o_clerk = 'Clerk#000000951';
+```
+
+If you often look up orders by `o_clerk` alone, also create an index on only that column. Queries like the second one then use it automatically, and so do batch joins and temporal joins that match only `o_clerk`.
+
+<Note>
+Skipping data files requires an index created in v3.3.0 or later. To speed up an older index, create a new index on the same columns, and then drop the old one. Materialized views that use the old index in a join must also be recreated.
+</Note>
+
 ## How to decide which columns to include?
 
 By default, RisingWave creates an index that includes all columns of a table or a materialized view if you omit the `INCLUDE` clause. This differs from the standard PostgreSQL. This is because RisingWave's design as a cloud-native streaming database includes several key differences from PostgreSQL, including the use of an object store for more cost-effective storage, and the desire to make index creation as simple as possible for users who are not experienced with database systems.
