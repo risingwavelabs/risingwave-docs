@@ -7,7 +7,7 @@ description: This page summarizes changes in each version of RisingWave, includi
 
 ## Breaking changes and upgrade notes
 
-- `EMIT ON WINDOW CLOSE` no longer accepts a time column that an outer join can fill with `NULL`. After `a LEFT JOIN b ON a.ts = b.ts`, use `a.ts` instead of `b.ts`. Do the same in later joins and aggregations, so that RisingWave can still clean up their state. Existing jobs are not affected. [#28160](https://github.com/risingwavelabs/risingwave/pull/28160)
+- After an outer join, a time column that can be `NULL` no longer has a watermark. `EMIT ON WINDOW CLOSE` rejects it, and later joins and aggregations can't use it to clean up their state. After `a LEFT JOIN b ON a.ts = b.ts`, use `a.ts` instead of `b.ts`. Existing jobs are not affected. [#28160](https://github.com/risingwavelabs/risingwave/pull/28160)
 - Creating an append-only sink on an inner ASOF join now requires `force_append_only = 'true'`, because a match can change when a closer row arrives. To send only final matches, use `EMIT ON WINDOW CLOSE` instead. [#28160](https://github.com/risingwavelabs/risingwave/pull/28160)
 
 ## SQL and streaming

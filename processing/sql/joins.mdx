@@ -224,8 +224,6 @@ ON s1.id = s2.id and s1.window_start = s2.window_start;
 
 <Note>
 RisingWave cleans up join state based on the slower of the two watermarks. If one input falls behind, state on both sides is kept until it catches up.
-
-If you join or group the result of an outer join again, use the `window_start` that is never `NULL`, such as the left table's after a `LEFT JOIN`. Otherwise, the state of the next join or aggregation keeps growing.
 </Note>
 
 ## Interval joins
@@ -253,9 +251,7 @@ ON s1.id = s2.id and s1.ts between s2.ts and s2.ts + INTERVAL '1' MINUTE;
 ```
 
 <Note>
-- Join state that falls below the watermark is removed during compaction, so cleanup isn't immediate.
-- **Watermark behavior**: When both inputs have watermarks on the compared columns, each inequality derives an output watermark for the larger side, unless an outer join can fill that side with `NULL`. For example, `s1.ts >= s2.ts` derives a watermark for `s1.ts`, while `s1.ts <= s2.ts` derives one for `s2.ts`. Other join predicates can contribute their own watermark derivations. Output watermark progress remains coordinated across the inputs.
-
+Join state that falls below the watermark is removed during compaction, so cleanup isn't immediate.
 </Note>
 
 ## Process-time temporal joins
@@ -355,6 +351,20 @@ Starting from v3.0.2, materialized views that contain process-time temporal join
 
 Temporal joins only produce output when data changes on the **left-hand (stream) side**. Updates or inserts to the right-hand (lookup) side alone do **not** generate any new join output — they only update the reference data that will be used for future left-side lookups.
 </Warning>
+
+## Watermarks after a join
+
+`EMIT ON WINDOW CLOSE` needs a time column with a watermark, and later joins and aggregations need one to clean up their state. After a join, only these columns have a watermark:
+
+| Join | Columns with a watermark |
+| :--- | :----------------------- |
+| On `a.ts = b.ts` | `a.ts` and `b.ts` |
+| On `a.ts >= b.ts`, as in an interval or ASOF join | `a.ts`, the later one |
+| Process-time temporal join | Those of the left table |
+
+In the first two cases, both columns need a watermark before the join, and the result follows the slower one. For ASOF joins, this requires v3.3 or later.
+
+After an outer join, a column that can be `NULL` has no watermark. For example, use `a.ts` instead of `b.ts` after `a LEFT JOIN b ON a.ts = b.ts`. After a full outer join, no column has one.
 
 ## Optimizations
 
