@@ -112,3 +112,9 @@ class_id | description | free_usage | __op
 ```sql
 DELETE FROM source WHERE class_id = 42;
 ```
+
+## Limitations
+
+`AS CHANGELOG` exposes changes received from its input. Upstream operators can remove no-op updates before they reach the changelog. For example, projecting away a changed column can leave identical old and new rows.
+
+A keyed changelog records the net change for each combination of the upstream stream key and the declared key between barriers. For example, if a row is inserted and then deleted before the next barrier, the two changes can cancel out. Do not rely on a keyed changelog to audit every intermediate mutation.
