@@ -88,6 +88,21 @@ Currently, `[session_init]` supports the streaming parallelism family of runtime
 
 For details about these parameters and valid values, see [View and configure runtime parameters](/operate/view-configure-runtime-parameters).
 
+### Batch configurations
+
+The `redact_sql_option_allowlist` setting is available in RisingWave v3.2.
+
+Configure SQL option redaction in the `[batch]` section on frontend nodes for query logs and on the meta node for diagnostic reports.
+
+When an option name contains a keyword from `redact_sql_option_keywords`, RisingWave replaces the option's value with `[REDACTED]` and keeps the name visible. An exact match in `redact_sql_option_allowlist` exempts the option from keyword-based redaction. Both checks are case-insensitive.
+
+```toml
+[batch]
+redact_sql_option_allowlist = ["primary_key"]
+```
+
+The default allowlist above keeps the value of `primary_key` visible even though its name contains the default keyword `key`. Set `redact_sql_option_allowlist` to `[]` to disable all exemptions.
+
 ### Streaming configurations
 
 Streaming configurations can be set in `[streaming]` section in the configuration file. For example:
