@@ -7,15 +7,16 @@ description: This page summarizes changes in each version of RisingWave, includi
 
 ## Breaking changes and upgrade notes
 
-- Outer joins no longer propagate watermarks on columns that the join fills with `NULL` for unmatched rows. For example, in `a LEFT JOIN b ON a.ts = b.ts`, use `a.ts` instead of `b.ts` for `EMIT ON WINDOW CLOSE`. Planning now fails for the padded column, and downstream operators can no longer use its watermark to clean up state. A full outer join can pad either side with `NULL`, so neither join key retains a watermark. [#28160](https://github.com/risingwavelabs/risingwave/pull/28160)
-- For an ASOF inequality such as `a.ts >= b.ts`, if both columns carry watermarks, the join propagates the smaller watermark on `a.ts` only, provided the join does not pad that column with `NULL`. The inequality alone no longer supplies a watermark for `b.ts`. Existing jobs keep the previous outer join behavior until you recreate them, except that ASOF jobs stalled waiting for the watermark on the larger side of the inequality can now emit results. [#28160](https://github.com/risingwavelabs/risingwave/pull/28160)
-- An ASOF join can revise an earlier result when a closer match arrives, even with append-only inputs. RisingWave now accounts for these updates in downstream aggregates such as `MIN` and `MAX`. Use a sink that accepts updates. Only force append-only output with `force_append_only = 'true'` if you can discard deletes and treat updates as inserts. [#28160](https://github.com/risingwavelabs/risingwave/pull/28160)
+- `EMIT ON WINDOW CLOSE` no longer accepts a time column that an outer join can fill with `NULL`. After `a LEFT JOIN b ON a.ts = b.ts`, use `a.ts` instead of `b.ts`. Do the same in later joins and aggregations, so that RisingWave can still clean up their state. Existing jobs are not affected. [#28160](https://github.com/risingwavelabs/risingwave/pull/28160)
+- Creating an append-only sink on an inner ASOF join now requires `force_append_only = 'true'`, because a match can change when a closer row arrives. To send only final matches, use `EMIT ON WINDOW CLOSE` instead. [#28160](https://github.com/risingwavelabs/risingwave/pull/28160)
 
 ## SQL and streaming
 
 - Speeds up index lookups that match every index column with `=`. Recreate existing indexes to benefit. [#28475](https://github.com/risingwavelabs/risingwave/pull/28475)
 - Improves index selection for batch joins and temporal joins when several indexes match the same join columns. [#28536](https://github.com/risingwavelabs/risingwave/pull/28536)
 - Fixes wrong results and errors in time travel queries for a time before an index was complete. [#28535](https://github.com/risingwavelabs/risingwave/pull/28535)
+- Fixes a crash when an aggregate such as `MIN` or `MAX` reads from an inner ASOF join. Recreate affected materialized views to apply the fix. [#28160](https://github.com/risingwavelabs/risingwave/pull/28160)
+- Fixes `EMIT ON WINDOW CLOSE` queries over ASOF joins that never returned any rows. [#28160](https://github.com/risingwavelabs/risingwave/pull/28160)
 
 </Update>
 
