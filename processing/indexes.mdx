@@ -101,16 +101,21 @@ You can use the [EXPLAIN](/sql/commands/sql-explain) command to view the executi
 
 ## How to decide the index distribution key?
 
-RisingWave will use the first index column as the `distributed_column` by default if you omit the `DISTRIBUTED BY` clause. RisingWave distributes the data across multiple nodes and uses the `distributed_column` to determine how to distribute the data based on the index. If your queries intend to use indexes but only provide the prefix of the `index_column`, it could be a problem for RisingWave to determine which node to access the index data from. To address this issue, you can specify the `distributed_column` yourself, ensuring that these columns are the prefixes of the `index_column`.
+RisingWave hashes the distribution key to decide which partition stores each index entry. If you omit `DISTRIBUTED BY`, RisingWave uses the first index column as the distribution key.
 
-For example:
+For example, suppose you often look up customers by name.
 
 ```sql
--- Create an index with specified distributed columns
-CREATE INDEX idx_c_phone2 ON customers(c_name, c_nationkey) DISTRIBUTED BY (c_name);
+CREATE INDEX idx_customer_name_nation ON customers (c_name, c_nationkey);
 
 SELECT * FROM customers WHERE c_name = 'Alice';
 ```
+
+Omitting `DISTRIBUTED BY` here is equivalent to specifying `DISTRIBUTED BY (c_name)`. Although the query filters on only the first index column, it supplies the entire distribution key. RisingWave can therefore find all customers named Alice in a single index partition.
+
+If you instead specify `DISTRIBUTED BY (c_name, c_nationkey)`, index entries for customers named Alice can fall into different partitions depending on their `c_nationkey` values. The same query can still use the index, but it must search every index partition because it lacks a value for `c_nationkey`. Adding `AND c_nationkey = 2` gives RisingWave both values it needs to identify a single partition.
+
+If you specify `DISTRIBUTED BY`, its columns must form a prefix of the index columns, in the same order. For single-partition lookups, choose a prefix for which your common queries specify an equality condition on every column.
 
 ## Indexes on expressions
 
