@@ -88,6 +88,30 @@ Currently, `[session_init]` supports the streaming parallelism family of runtime
 
 For details about these parameters and valid values, see [View and configure runtime parameters](/operate/view-configure-runtime-parameters).
 
+### Meta client gRPC keepalive
+
+You can configure HTTP/2 keepalive separately for the Meta node's compute and stream gRPC clients. Set the options under `[meta.developer.compute_client_config]` or `[meta.developer.stream_client_config]`, respectively.
+
+```toml
+[meta.developer.compute_client_config]
+http2_keep_alive_interval = 30
+keep_alive_timeout = 5
+keep_alive_while_idle = true
+
+[meta.developer.stream_client_config]
+http2_keep_alive_interval = 30
+keep_alive_timeout = 5
+keep_alive_while_idle = true
+```
+
+| Configuration | Description |
+| :------------ | :---------- |
+| `http2_keep_alive_interval` | Interval in seconds between HTTP/2 keepalive pings. Setting this option enables keepalive pings. The value must be at least `1`. |
+| `keep_alive_timeout` | Time in seconds to wait for a keepalive ping acknowledgment. The value must be at least `1`. |
+| `keep_alive_while_idle` | Whether to send keepalive pings when there are no active RPCs. |
+
+All three options are optional. When an option is omitted, RisingWave preserves the gRPC client's default behavior for that option.
+
 ### Streaming configurations
 
 Streaming configurations can be set in `[streaming]` section in the configuration file. For example:
