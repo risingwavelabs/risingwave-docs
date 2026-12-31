@@ -177,6 +177,8 @@ Output:
 TSLA and AMZN have matching records in `market_data`, so they show the closest preceding sentiment.
 GOOG has no corresponding data in `market_data`, so the sentiment column is NULL.
 
+In a streaming query, a match can change: if a closer row arrives in `market_data` later, RisingWave updates the result. To output only final matches, for example to an append-only sink, define a watermark on both time columns and add `EMIT ON WINDOW CLOSE` to the query. This requires v3.3 or later.
+
 ## Windows joins
 
 In a regular join (that is, a join without time attributes), the join state may grow without restriction. If you only need to get windowed results of two sources, you can segment data in the sources into time windows, and join matching windows from the two sources. To create a window join, the same time window functions must be used, and the window size must be the same.
@@ -249,9 +251,7 @@ ON s1.id = s2.id and s1.ts between s2.ts and s2.ts + INTERVAL '1' MINUTE;
 ```
 
 <Note>
-- Join state that falls below the watermark is removed during compaction, so cleanup isn't immediate.
-- **Watermark behavior**: When both inputs have watermarks on the compared columns, each inequality derives an output watermark for the larger side. For example, `s1.ts >= s2.ts` derives a watermark for `s1.ts`, while `s1.ts <= s2.ts` derives one for `s2.ts`. Other join predicates can contribute their own watermark derivations. Output watermark progress remains coordinated across the inputs.
-
+Join state that falls below the watermark is removed during compaction, so cleanup isn't immediate.
 </Note>
 
 ## Process-time temporal joins
@@ -351,6 +351,20 @@ Starting from v3.0.2, materialized views that contain process-time temporal join
 
 Temporal joins only produce output when data changes on the **left-hand (stream) side**. Updates or inserts to the right-hand (lookup) side alone do **not** generate any new join output — they only update the reference data that will be used for future left-side lookups.
 </Warning>
+
+## Watermarks after a join
+
+`EMIT ON WINDOW CLOSE` needs a time column with a watermark, and later joins and aggregations need one to clean up their state. After a join, only these columns have a watermark:
+
+| Join | Columns with a watermark |
+| :--- | :----------------------- |
+| On `a.ts = b.ts` | `a.ts` and `b.ts` |
+| On `a.ts >= b.ts`, as in an interval or ASOF join | `a.ts`, the later one |
+| Process-time temporal join | Those of the left table |
+
+In the first two cases, both columns need a watermark before the join, and the result follows the slower one. For ASOF joins, this requires v3.3 or later.
+
+After an outer join, a column that can be `NULL` has no watermark. For example, use `a.ts` instead of `b.ts` after `a LEFT JOIN b ON a.ts = b.ts`. After a full outer join, no column has one.
 
 ## Optimizations
 

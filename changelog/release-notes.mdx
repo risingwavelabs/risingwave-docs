@@ -5,11 +5,18 @@ description: This page summarizes changes in each version of RisingWave, includi
 
 <Update label="v3.3.0" description="Unreleased">
 
+## Breaking changes and upgrade notes
+
+- After an outer join, a time column that can be `NULL` no longer has a watermark. `EMIT ON WINDOW CLOSE` rejects it, and later joins and aggregations can't use it to clean up their state. After `a LEFT JOIN b ON a.ts = b.ts`, use `a.ts` instead of `b.ts`. Existing jobs are not affected. [#28160](https://github.com/risingwavelabs/risingwave/pull/28160)
+- Creating an append-only sink on an inner ASOF join now requires `force_append_only = 'true'`, because a match can change when a closer row arrives. To send only final matches, use `EMIT ON WINDOW CLOSE` instead. [#28160](https://github.com/risingwavelabs/risingwave/pull/28160)
+
 ## SQL and streaming
 
 - Speeds up index lookups that match every index column with `=`. Recreate existing indexes to benefit. [#28475](https://github.com/risingwavelabs/risingwave/pull/28475)
 - Improves index selection for batch joins and temporal joins when several indexes match the same join columns. [#28536](https://github.com/risingwavelabs/risingwave/pull/28536)
 - Fixes wrong results and errors in time travel queries for a time before an index was complete. [#28535](https://github.com/risingwavelabs/risingwave/pull/28535)
+- Fixes a crash when an aggregate such as `MIN` or `MAX` reads from an inner ASOF join. Recreate affected materialized views to apply the fix. [#28160](https://github.com/risingwavelabs/risingwave/pull/28160)
+- Fixes `EMIT ON WINDOW CLOSE` queries over ASOF joins that never returned any rows. [#28160](https://github.com/risingwavelabs/risingwave/pull/28160)
 
 </Update>
 
