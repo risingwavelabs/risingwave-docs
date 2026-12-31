@@ -4,6 +4,8 @@ description: "Use the HTTP sink connector to send append-only data from RisingWa
 sidebarTitle: HTTP
 ---
 
+The HTTP sink sends payloads to the target endpoint using `POST`. Make sure the endpoint is reachable from RisingWave and returns a `2xx` status code for successful writes.
+
 ## Syntax
 
 ```sql
@@ -49,6 +51,24 @@ FROM http_events
 WITH (
   connector = 'http',
   url = 'https://example.com/events',
+  type = 'append-only'
+);
+```
+
+### Plain text with a static URL
+
+For a `varchar` payload, the default content type is `text/plain`. Replace the example URL with your endpoint.
+
+```sql
+CREATE TABLE webhook_events (
+  payload varchar
+) APPEND ONLY;
+
+CREATE SINK webhook_sink
+FROM webhook_events
+WITH (
+  connector = 'http',
+  url = 'https://example.com/webhook',
   type = 'append-only'
 );
 ```
